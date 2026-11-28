@@ -2,7 +2,7 @@
 
 **Estado:** estilo B elegido por Winderson y aprobado como base por Walther. Ajustes de la revisión incorporados al boceto y al mockup; falta validar en OLED físico.
 
-**Boceto animado:** [`docs/diseno/cara-mascota.html`](../../diseno/cara-mascota.html) (descargar y abrir en el navegador). Imagen fija del boceto inicial: [`cara-mascota.png`](../../diseno/cara-mascota.png).
+**Boceto animado:** [`docs/diseno/cara-mascota.html`](../../diseno/cara-mascota.html) (descargar y abrir en el navegador). Imagen fija de los doce estados: [`cara-mascota.png`](../../diseno/cara-mascota.png).
 
 ## Intención
 
@@ -47,7 +47,6 @@ La medición local de ruido no activa la cara de captura. El toque breve confirm
 - **WHEN** la placa pierde la app **THEN** se ve el círculo tachado y la cara sigue funcionando.
 - **WHEN** hay captura y otro aviso a la vez **THEN** se muestra el micrófono.
 - **WHEN** termina una expresión temporal **THEN** vuelve al estado anterior vigente.
-
 - **WHEN** pasan 15 s sin confirmar **THEN** desaparece la cuenta atrás y la orden queda sin aplicar.
 - **WHEN** se reinicia la placa durante una sesión pausada o en curso **THEN** aparece «Sesión interrumpida».
 
