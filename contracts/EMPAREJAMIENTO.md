@@ -88,7 +88,7 @@ Cada trama es una línea que empieza por `@pp1 ` seguida de un objeto JSON y un 
 |---|---|---|
 | `hello` | Ninguno | `device_id`, `fingerprint`, `port` y `host` (null mientras no haya red) |
 | `wifi.set` | `ssid` (1–32 bytes), `password` (8–63 bytes, WPA2-PSK) | `host` obtenido, o rechazo `WIFI_FAILED` |
-| `offer.create` | `client_kind` | `offer`, con la forma de la sección anterior. Si ya hay clientes registrados, rechazo `ALREADY_PAIRED` sin emitir oferta |
+| `offer.create` | `client_kind` | `offer`, con la forma de la sección anterior. Si ya hay clientes registrados, rechazo `ALREADY_PAIRED` sin emitir oferta; esta comprobación va primero. Si no los hay y la placa aún no tiene `host` (no se aplicó `wifi.set` o la red se perdió), rechazo `NETWORK_REQUIRED` sin emitir oferta ni secreto |
 
 Toda trama de petición lleva `version: 1`, `op` y `request_id`. Las respuestas llevan `version`, `op`, `request_id`, `status` (`applied` o `rejected`) y `code`. Fuera del modo de aprovisionamiento, cualquier trama se rechaza con `PROVISIONING_INACTIVE`, sin efectos. Las redes abiertas sin contraseña quedan fuera de la versión 1.
 
@@ -130,6 +130,25 @@ Todas tienen `version`, `request_id`, `status`, `code`, `confirmation` y `pairin
 
 La app no trata `pending_confirmation` como alta aplicada. Repite la petición **exacta** cada 1 000 ms mientras reciba 202. Solo al recibir 200 guarda la credencial con `SecretStore.put("pairing/<device_id>", ...)`. Cualquier otra respuesta es un fallo y no llama a `put`.
 
+Plazo local del cliente (D15):
+
+- Si su plazo local `expiresAt` ya venció, la app no envía la primera petición: muestra la oferta como vencida, sin abrir conexión.
+- Una vez recibido el primer 202, repite sin mirar `expiresAt`, porque la placa decide el resultado (ventana de 15 000 ms). Deja de repetir al recibir 200 o un rechazo, o a los 20 000 ms desde que envió la primera petición sin respuesta final, aunque se haya perdido algún 202. En ese último caso muestra el alta como no confirmada y no llama a `put`. Si la placa llegó a registrarla, el cliente aparece en `GET /v1/clients` y otro cliente emparejado puede revocarlo. Si no hay otro cliente, el USB responde `ALREADY_PAIRED` y la única recuperación es el restablecimiento físico. Es un riesgo aceptado: la retención de 30 000 ms permite recuperar el 200 repitiendo la petición.
+
+### Persistencia en la app (D15)
+
+| Alias en `SecretStore` | Valor | Cuándo se escribe |
+|---|---|---|
+| `pairing/<device_id>` | La credencial: sus 43 caracteres base64url, en bytes UTF-8 | Solo con el 200 del alta |
+| `pairing/<device_id>/pin` | JSON UTF-8 con exactamente `device_id`, `fingerprint`, `host`, `port`, `client_id` y `client_kind` | Con el 200 del alta, **antes** que la credencial |
+
+- `SecretStore` no tiene transacciones. Al escribir: primero `/pin` y después la credencial. Si una escritura falla, se borran los dos alias y el alta se muestra como fallida. Al leer: el dispositivo cuenta como emparejado solo si existen los dos alias y `/pin` se analiza bien con su `device_id`. Si falta uno o está dañado, se borra el otro y el dispositivo cuenta como no emparejado.
+- La huella fijada se guarda junto a la credencial en `SecretStore`, aunque no es secreta, porque si otro proceso la sustituyera la app aceptaría otra placa. Ningún archivo, preferencia ni base de datos sin protección guarda la huella.
+- La huella de un `device_id` no se reemplaza nunca: solo un alta nueva tras borrar ambos alias.
+- `host` y `port` son pistas: la app puede actualizarlos en `pairing/<device_id>/pin` tras un handshake correcto con la huella guardada.
+- La autorrevocación y el olvido manual borran los dos alias. Por revocación recibida se borran solo tras dos 401 seguidos, en peticiones distintas y con un handshake correcto con la huella guardada. Así un 401 aislado no hace perder el emparejamiento.
+- Si el handshake falla por huella distinta (por ejemplo, tras un restablecimiento físico, que genera otro `device_id`), la app no reemplaza la huella. Avisa de que la placa cambió u otra está respondiendo y ofrece el olvido manual. Hasta entonces los alias antiguos se conservan.
+
 ### Orden de validación
 
 1. Transporte: `Content-Type: application/json` y UTF-8 válido, si no 415 `UNSUPPORTED_MEDIA_TYPE`; más de 1 024 bytes, 413 `MESSAGE_TOO_LARGE`; encabezado `Authorization` presente, 400 `INVALID_MESSAGE`.
@@ -145,9 +164,9 @@ La app no trata `pending_confirmation` como alta aplicada. Repite la petición *
 
 - Ventana de 15 000 ms desde la reserva, con las reglas de confirmación de [ESTUDIO_Y_EVENTOS.md](ESTUDIO_Y_EVENTOS.md): solo cuenta una pulsación que empezó después de la reserva, se toma el instante en que se suelta y vale si `release_ms < reserved_at_ms + 15 000`.
 - Comparte el único espacio de confirmación de la placa: mientras un alta espera toque, una orden que requiera toque recibe `CONFIRMATION_BUSY`, y al revés. Un toque confirma una sola cosa y, mientras hay confirmación pendiente, no inicia estudio ni voz.
-- Toque válido: de forma atómica la placa genera `client_id` y credencial, guarda el registro en NVS y marca la oferta `consumed`. Si la escritura en NVS falla, el alta termina en 500 `STORAGE_FAILED` sin registrar al cliente.
+- Toque válido: de forma atómica la placa genera `client_id` y credencial, guarda el registro en NVS y marca la oferta `consumed`. Si la escritura en NVS falla, el alta termina en 500 `STORAGE_FAILED` sin registrar al cliente, y la oferta queda `consumed`.
 - Ventana vencida sin toque: el alta termina en 409 `CONFIRMATION_EXPIRED` y la oferta queda `consumed`. Una pulsación tardía no la completa.
-- El resultado final (200 con credencial, o el rechazo) se retiene en RAM 30 000 ms para las repeticiones exactas. Después, una repetición recibe `OFFER_CONSUMED`. Si la app nunca recibió el 200, el cliente queda registrado sin uso; aparece en `GET /v1/clients` y se revoca como cualquier otro.
+- El resultado final (200 con credencial, o el rechazo) se retiene en RAM 30 000 ms para las repeticiones exactas, contados desde el instante en que la placa lo fija: el toque válido, el vencimiento de la ventana o el fallo de NVS. La repetición recibe el resultado retenido mientras `now_ms < final_at_ms + 30 000`; desde ese instante, recibe `OFFER_CONSUMED` (D15). Si en el intertanto la placa emitió otra oferta, el secreto antiguo ya no autentica y la repetición recibe 401. Si la app nunca recibió el 200, el cliente queda registrado sin uso; aparece en `GET /v1/clients` y se revoca como cualquier otro.
 
 ## Credenciales de cliente
 
@@ -201,6 +220,8 @@ Si un cliente se revoca a sí mismo y pierde la respuesta, la repetición recibe
 
 ## Errores
 
+Un 401 en cualquier ruta, incluida `GET /v1/state`, responde con exactamente `{"version":1,"request_id":null,"status":"rejected","state":null,"code":"UNAUTHENTICATED"}`. No refleja el `request_id` ni añade campos propios de la ruta (`confirmation`, `pairing`, `offer`): es una excepción a la forma de respuesta de `POST /v1/pair` y `POST /v1/pair/offers`, porque el 401 se decide antes de analizar el cuerpo. El cuerpo es el mismo para credencial ausente, desconocida o revocada, para no revelar cuál fue (D15).
+
 Se reutilizan del contrato v1 `INVALID_MESSAGE` (400), `UNAUTHENTICATED` (401), `CLIENT_MISMATCH` (403), `STALE_BOOT` y `STALE_SEQUENCE` (409), `ID_CONFLICT` (409), `MESSAGE_TOO_LARGE` (413) y `UNSUPPORTED_MEDIA_TYPE` (415), y de T04 `CONFIRMATION_BUSY` (409). Los 415 y 413 se aplican también a `POST /v1/pair`, antes de analizar el cuerpo.
 
 Códigos nuevos:
@@ -217,6 +238,7 @@ Códigos nuevos:
 | USB | `PROVISIONING_INACTIVE` | Trama USB fuera del modo de aprovisionamiento |
 | USB | `WIFI_FAILED` | La placa no pudo unirse a la red indicada |
 | USB | `ALREADY_PAIRED` | Hay clientes registrados; las altas nuevas van por `POST /v1/pair/offers` |
+| USB | `NETWORK_REQUIRED` | `offer.create` sin `host`: primero `wifi.set` |
 
 ## Nunca se registra
 
@@ -261,5 +283,7 @@ Aprobado por Walther el 27-11-2026:
 - Máximo de 4 clientes y retención de 30 000 ms de la credencial en RAM para repeticiones.
 - Rutas nuevas `POST /v1/pair/offers`, `GET /v1/clients` y `POST /v1/clients/revoke`, y la excepción acotada de idempotencia en la emisión de ofertas.
 - Las tramas USB transportan el secreto y la contraseña WiFi por el mismo puerto que el registro serie; la prueba T02-21 debe buscar valores sintéticos fuera de las tramas `@pp1`.
+
+Resuelto el 28-11-2026 (D15), a partir de los huecos que dejaron los tests del paso 2 (PR #50): persistencia en la app, `offer.create` sin red (`NETWORK_REQUIRED`), límite exacto de la retención, cuerpo del 401 y plazo local del cliente.
 
 Pendiente de medición: gesto de restablecimiento y duración del sostenido de arranque (H01), costo de ECDSA P-256 y memoria para 4 clientes (T02/T03).
