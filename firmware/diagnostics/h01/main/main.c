@@ -58,6 +58,9 @@ void app_main(void)
 #elif CONFIG_H01_TEST_OLED
     ESP_LOGI(TAG, "Test: OLED border and two eyes");
     test_oled_run();
+#elif CONFIG_H01_TEST_OLED_BLINK
+    ESP_LOGI(TAG, "Test: OLED blinking eyes (bench demo)");
+    test_oled_blink_run();
 #elif CONFIG_H01_TEST_MIC
     ESP_LOGI(TAG, "Test: INMP441 relative level");
     test_mic_run();

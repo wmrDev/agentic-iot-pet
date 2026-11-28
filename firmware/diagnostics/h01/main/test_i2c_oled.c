@@ -1,5 +1,8 @@
+#include <inttypes.h>
 #include <stdint.h>
 #include <string.h>
+
+#include "esp_timer.h"
 
 #include "bench.h"
 #include "driver/i2c_master.h"
@@ -159,6 +162,123 @@ static esp_err_t oled_flush(i2c_master_dev_handle_t dev)
         }
     }
     return ESP_OK;
+}
+
+// Opens the bus, checks the configured address and initialises the panel.
+// Stops the test (idle forever) on any failure, as the other bench tests do.
+static i2c_master_dev_handle_t oled_open(void)
+{
+    i2c_master_bus_handle_t bus = open_bus();
+    const uint16_t addr = CONFIG_H01_OLED_ADDR;
+    if (addr < 0x08 || addr > 0x77) {
+        ESP_LOGE(TAG, "OLED address not configured. Run the I2C scan and set it in menuconfig.");
+        scan(bus);
+        bench_idle_forever("OLED address not configured");
+    }
+    if (i2c_master_probe(bus, addr, I2C_TIMEOUT_MS) != ESP_OK) {
+        ESP_LOGE(TAG, "No ACK at 0x%02x.", addr);
+        scan(bus);
+        bench_idle_forever("OLED did not answer");
+    }
+    const i2c_device_config_t dev_config = {
+        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+        .device_address = addr,
+        .scl_speed_hz = CONFIG_H01_I2C_SPEED_HZ,
+    };
+    i2c_master_dev_handle_t dev = NULL;
+    ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &dev_config, &dev));
+    ESP_LOGI(TAG, "Sending init sequence: %s at 0x%02x, %d Hz", OLED_INIT_NAME, addr,
+             CONFIG_H01_I2C_SPEED_HZ);
+    esp_err_t err = oled_init(dev);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "OLED init failed: %s", esp_err_to_name(err));
+        bench_idle_forever("OLED init failed");
+    }
+    return dev;
+}
+
+// --- Blinking eyes (bench demo of the V01 "Normal" face) --------------------
+// Ported from docs/diseno/cara-mascota.html: rounded eyes 28x36 at x=40/88,
+// glance left/right every 900 ms and a 180 ms blink every 3 200 ms.
+
+#define BLINK_EVERY_MS 3200
+#define BLINK_LENGTH_MS 180
+#define LOOK_STEP_MS 900
+#define FRAME_MS 40
+
+static void fill_rounded_box(float cx, float cy, float w, float h, float r)
+{
+    const float hw = w / 2.0f, hh = h / 2.0f;
+    float rr = r;
+    if (rr > hw) {
+        rr = hw;
+    }
+    if (rr > hh) {
+        rr = hh;
+    }
+    for (int y = (int)(cy - hh) - 1; y <= (int)(cy + hh) + 1; ++y) {
+        for (int x = (int)(cx - hw) - 1; x <= (int)(cx + hw) + 1; ++x) {
+            const float ax = x > cx ? x - cx : cx - x;
+            const float ay = y > cy ? y - cy : cy - y;
+            if (ax > hw || ay > hh) {
+                continue;
+            }
+            const float dx = ax - (hw - rr) > 0 ? ax - (hw - rr) : 0;
+            const float dy = ay - (hh - rr) > 0 ? ay - (hh - rr) : 0;
+            if (dx * dx + dy * dy <= rr * rr) {
+                set_pixel(x, y);
+            }
+        }
+    }
+}
+
+// 1.0 = open; dips to 0.1 and back during the first BLINK_LENGTH_MS of each cycle.
+static float blink_factor(int64_t t_ms)
+{
+    const int64_t p = t_ms % BLINK_EVERY_MS;
+    if (p >= BLINK_LENGTH_MS) {
+        return 1.0f;
+    }
+    const float half = BLINK_LENGTH_MS / 2.0f;
+    float f = (p > half ? p - half : half - p) / half;
+    return f < 0.1f ? 0.1f : f;
+}
+
+static int look_offset(int64_t t_ms)
+{
+    static const int8_t steps[] = {0, 0, -8, -8, 0, 8, 8, 0};
+    return steps[(t_ms / LOOK_STEP_MS) % (int64_t)sizeof(steps)];
+}
+
+void test_oled_blink_run(void)
+{
+    i2c_master_dev_handle_t dev = oled_open();
+    ESP_LOGI(TAG, "Blinking eyes: blink every %d ms (%d ms long), glance every %d ms.",
+             BLINK_EVERY_MS, BLINK_LENGTH_MS, LOOK_STEP_MS);
+    const int64_t start_us = esp_timer_get_time();
+    int64_t last_report_ms = 0;
+    uint32_t frames = 0, errors = 0;
+    TickType_t wake = xTaskGetTickCount();
+    for (;;) {
+        const int64_t t_ms = (esp_timer_get_time() - start_us) / 1000;
+        const int dx = look_offset(t_ms);
+        const float h = 36.0f * blink_factor(t_ms);
+        memset(framebuffer, 0, sizeof(framebuffer));
+        fill_rounded_box(40 + dx, 32, 28, h, 10);
+        fill_rounded_box(88 + dx, 32, 28, h, 10);
+        if (oled_flush(dev) == ESP_OK) {
+            ++frames;
+        } else {
+            ++errors;
+        }
+        if (t_ms - last_report_ms >= 10000) {
+            ESP_LOGI(TAG, "Blink demo running: %" PRIu32 " frames, %" PRIu32 " write errors in %lld ms",
+                     frames, errors, (long long)(t_ms - last_report_ms));
+            last_report_ms = t_ms;
+            frames = errors = 0;
+        }
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(FRAME_MS));
+    }
 }
 
 void test_oled_run(void)
