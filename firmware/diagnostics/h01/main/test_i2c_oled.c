@@ -266,9 +266,13 @@ void test_oled_blink_run(void)
         memset(framebuffer, 0, sizeof(framebuffer));
         fill_rounded_box(40 + dx, 32, 28, h, 10);
         fill_rounded_box(88 + dx, 32, 28, h, 10);
-        if (oled_flush(dev) == ESP_OK) {
+        const esp_err_t err = oled_flush(dev);
+        if (err == ESP_OK) {
             ++frames;
         } else {
+            if (errors == 0) {
+                ESP_LOGW(TAG, "OLED write failed: %s", esp_err_to_name(err));
+            }
             ++errors;
         }
         if (t_ms - last_report_ms >= 10000) {
@@ -277,7 +281,12 @@ void test_oled_blink_run(void)
             last_report_ms = t_ms;
             frames = errors = 0;
         }
-        vTaskDelayUntil(&wake, pdMS_TO_TICKS(FRAME_MS));
+        // At 100 kHz a frame takes longer than FRAME_MS: then restart the
+        // schedule and still yield one tick instead of spinning.
+        if (xTaskDelayUntil(&wake, pdMS_TO_TICKS(FRAME_MS)) == pdFALSE) {
+            vTaskDelay(1);
+            wake = xTaskGetTickCount();
+        }
     }
 }
 
