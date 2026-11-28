@@ -74,7 +74,7 @@ La app rechaza localmente, antes de abrir ninguna conexión, una oferta con camp
 
 ## Emisión de ofertas
 
-La placa guarda como máximo **una** oferta a la vez, con estado `active`, `reserved` o `consumed`. Emitir una oferta nueva invalida la anterior si estaba `active`. Si hay una `reserved` esperando toque, la emisión se rechaza con `CONFIRMATION_BUSY`. Si ya hay 4 clientes registrados, se rechaza con `CLIENT_LIMIT_REACHED`.
+La placa guarda como máximo **una** oferta a la vez, con estado `active`, `reserved` o `consumed`. Emitir una oferta nueva invalida la anterior si estaba `active`. Si estaba `consumed`, la reemplaza y descarta su reserva y su resultado retenido: una repetición de esa alta ya no coincide en el paso 4 del orden de validación y recibe 401 en el paso 5 (D15). Si hay una `reserved` esperando toque, la emisión se rechaza con `CONFIRMATION_BUSY`. Si ya hay 4 clientes registrados, se rechaza con `CLIENT_LIMIT_REACHED`.
 
 La placa conserva el secreto en claro solo en RAM y solo mientras la oferta está `active`, para poder repetir una respuesta de emisión. Para validar guarda su SHA-256 y compara en tiempo constante.
 
@@ -220,7 +220,7 @@ Si un cliente se revoca a sí mismo y pierde la respuesta, la repetición recibe
 
 ## Errores
 
-Un 401 en cualquier ruta, incluida `GET /v1/state`, responde con exactamente `{"version":1,"request_id":null,"status":"rejected","state":null,"code":"UNAUTHENTICATED"}`. No refleja el `request_id` ni añade campos propios de la ruta (`confirmation`, `pairing`, `offer`): es una excepción a la forma de respuesta de `POST /v1/pair` y `POST /v1/pair/offers`, porque el 401 se decide antes de analizar el cuerpo. El cuerpo es el mismo para credencial ausente, desconocida o revocada, para no revelar cuál fue (D15).
+Un 401 en cualquier ruta, incluida `GET /v1/state`, responde con exactamente `{"version":1,"request_id":null,"status":"rejected","state":null,"code":"UNAUTHENTICATED"}`. No refleja el `request_id` ni añade campos propios de la ruta (`confirmation`, `pairing`, `offer`): es una excepción a la forma de respuesta de `POST /v1/pair` y `POST /v1/pair/offers`, para que el 401 no revele en qué paso falló la autenticación ni datos de la ruta. En `POST /v1/pair` el 401 se decide en el paso 5 del orden de validación, después del análisis estricto. El cuerpo es el mismo para credencial ausente, desconocida o revocada, para no revelar cuál fue (D15).
 
 Se reutilizan del contrato v1 `INVALID_MESSAGE` (400), `UNAUTHENTICATED` (401), `CLIENT_MISMATCH` (403), `STALE_BOOT` y `STALE_SEQUENCE` (409), `ID_CONFLICT` (409), `MESSAGE_TOO_LARGE` (413) y `UNSUPPORTED_MEDIA_TYPE` (415), y de T04 `CONFIRMATION_BUSY` (409). Los 415 y 413 se aplican también a `POST /v1/pair`, antes de analizar el cuerpo.
 
