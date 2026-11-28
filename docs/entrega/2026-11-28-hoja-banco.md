@@ -104,7 +104,7 @@ python -m esptool --chip esp32s3 -p COMx flash_id
 
 Anotar revisión del chip, tamaño de flash y la línea de características (PSRAM). Sirve para la pregunta abierta de [#37](https://github.com/wmrDev/agentic-iot-pet/issues/37) sobre PSRAM octal (GPIO33–37).
 
-El [registro del 25-11](../pruebas/resultados/2026-11-25-T00-prueba-usb.md) ya informa, por esptool, «PSRAM integrada de 2 MB (AP_3v3)». Una PSRAM integrada de 3,3 V y 2 MB corresponde a la variante cuádruple, que no usa GPIO33–37; la octal suele ser de 1,8 V. **Confirmarlo hoy** con la línea de esta lectura antes de liberar esos pines. Si esptool no informa el tipo, anotarlo como no determinado.
+El [registro del 25-11](../pruebas/resultados/2026-11-25-T00-prueba-usb.md) registra una identificación con esptool que informa «PSRAM integrada de 2 MB (AP_3v3)», sin indicar el comando ni la versión. **Hipótesis por confirmar:** una PSRAM integrada de 3,3 V y 2 MB sería la variante cuádruple, que no usa GPIO33–37 (la octal suele ser de 1,8 V). Mientras esta lectura no la confirme, esos pines no se liberan. Si esptool no informa el tipo, anotarlo como no determinado.
 
 - Chip / revisión: `__________` · Flash: `__________` · PSRAM: `__________`
 
@@ -416,7 +416,7 @@ Fichas en [FICHAS.md](../pruebas/eva02/FICHAS.md). Registro `AAAA-MM-DD-EVA02-Ex
 
 ## Puntos inciertos de esta hoja
 
-- El VID:PID esperado (`303A`) y que `flash_id` informe el tipo de PSRAM están por confirmar en la placa.
+- El VID:PID esperado (`303A`) está por confirmar en la placa. Tampoco está confirmado si la lectura de `flash_id` permite concluir que la PSRAM es cuádruple u octal (paso 1.2). Si no lo permite, se anota como no determinado y GPIO33–37 siguen reservados.
 - Los pines de UART0 se confirman en la serigrafía; no hay adaptador USB-UART en el inventario.
 - La alimentación del MAX98357A (5 V o 3V3) depende del módulo recibido.
 - Que el amplificador suene con la imagen de producto para la condición C5 de E10 no está comprobado.
