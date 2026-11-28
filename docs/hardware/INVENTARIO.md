@@ -1,6 +1,6 @@
 # Inventario y validación física
 
-Estado basado en lo confirmado por Walther; **pedido, carrito y recepción física son estados distintos**. No incluye precios.
+Estado basado en lo confirmado por Walther; **pedido, carrito y recepción física son estados distintos**. No incluye precios. La tabla siguiente indica el estado del pedido, no la recepción: ver «Confirmación de recepción · junta del 28-11».
 
 | Elemento | Estado conocido | Uso |
 |---|---|---|
@@ -27,14 +27,14 @@ Avance al 25-11 (parcial): ESP32-S3 SuperMini identificada (revisión v0.2, flas
 
 ## Confirmación de recepción · junta del 28-11
 
-Estado al 27-11: **el material lo tiene Winderson** y Maximiliano no lo ha visto. Solo se marca «confirmado» lo que tiene evidencia; el resto se completa en la junta, mirando cada pieza. Lo que no aparezca queda «no recibido», no «adquirido».
+Estado al 27-11: según la guía del sábado, Winderson tiene la placa; Maximiliano no ha visto el material. Solo se marca «confirmado» lo que tiene evidencia; el resto se completa en la junta, mirando cada pieza. Lo que no aparezca queda «no recibido», no «adquirido».
 
 | Elemento | Evidencia antes de la junta | ¿Presente el 28-11? | Variante o serigrafía | Consecuencia si falta |
 |---|---|---|---|---|
 | ESP32-S3 SuperMini | Confirmada: identificada con esptool y soldada (25-11, Winderson) | | | Sin banco ni pruebas en placa |
-| Cable USB-C de datos | Confirmado: se usó para leer la placa el 25-11 | | | Sin carga ni monitor |
-| TTP223 | Confirmado: soldado y medido (25-11) | | | Sin gestos (H01 2.1, T04) |
-| LED + resistencia de 330 Ω | Confirmado: probado con alimentación directa (25-11) | | | Sin indicador de escucha |
+| Cable USB de datos | Confirmado: la placa se detectó en `COM12` el 25-11 (conector y origen por anotar en la junta) | | | Sin carga ni monitor |
+| TTP223 | Confirmado por relato de Winderson (25-11), sin fotografía: soldado y medido | | | Sin gestos (H01 2.1, T04) |
+| LED + resistencia de 330 Ω | Confirmado por relato de Winderson (25-11), sin fotografía: probado con alimentación directa | | | Sin indicador de escucha |
 | OLED 1,3" 128×64 | Por confirmar (figuraba en carrito) | | Controlador: SH1106 / SSD1306 / no determinado | Sin H01 2.2; la cara queda en simulación |
 | INMP441 | Por confirmar (figuraba como adquirido) | | | Sin H01 2.3 ni reacción acústica |
 | MAX98357A | Por confirmar (compra separada sin confirmar) | | | Sin H01 2.4, sonidos ni A01 |
