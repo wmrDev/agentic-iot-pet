@@ -100,7 +100,7 @@ Petición: `version`, `request_id`, `client_id`, `boot_id`, `sequence` (mismas r
 
 Respuesta aplicada: `version`, `request_id`, `status: "applied"`, `code: null` y `offer`. Rechazo: `status: "rejected"`, `code` y `offer: null`.
 
-Idempotencia: consume secuencia como cualquier operación nueva. La caché de respuestas guarda la respuesta **sin** el secreto. Una repetición exacta devuelve la misma oferta, con el `expires_in_ms` restante, solo si sigue `active`; si no, devuelve `OFFER_EXPIRED` u `OFFER_CONSUMED` sin emitir otra. Es una excepción acotada a la regla de T01, como la de liberar.
+Idempotencia: consume secuencia como cualquier operación nueva. La caché de respuestas guarda la respuesta **sin** el secreto. Una repetición exacta devuelve la misma oferta, con el `expires_in_ms` restante, solo si sigue `active`; si no, devuelve `OFFER_EXPIRED` u `OFFER_CONSUMED` sin emitir otra. Si fue reemplazada por otra oferta, devuelve `OFFER_CONSUMED`. Es una excepción acotada a la regla de T01, como la de liberar.
 
 ## Alta: `POST /v1/pair`
 
