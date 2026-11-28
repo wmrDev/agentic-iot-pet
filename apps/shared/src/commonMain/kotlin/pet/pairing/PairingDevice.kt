@@ -22,6 +22,7 @@ class PairingDevice(
     private val provisioning: Boolean,
     private val log: PairingLog,
     private val bootId: String = Uuid.random().toString(),
+    private val storage: RegistryStorage = RegistryStorage { true },
 ) {
     /** Handles one USB line (`@pp1 {json}`) and returns the response line. */
     suspend fun usb(frame: String): String = TODO("T02 paso 3")
@@ -31,6 +32,9 @@ class PairingDevice(
 
     /** Reports a touch on the sensor. Only a press that started after the reservation counts, at its release. */
     suspend fun touch(pressedAtMs: Long, releasedAtMs: Long): Unit = TODO("T02 paso 3")
+
+    /** Reports that the board lost its network: `host` becomes null until the next `wifi.set`. */
+    suspend fun networkLost(): Unit = TODO("T02 paso 3")
 
     suspend fun snapshot(): PairingSnapshot = TODO("T02 paso 3")
 }

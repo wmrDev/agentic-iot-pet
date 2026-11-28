@@ -82,7 +82,7 @@ class PairingTest {
             civilOffsetMs = HOUR_MS
             val paired = pairWithTouch(a, offer)
             assertEquals(D1, paired.deviceId)
-            assertEquals(listOf("pairing/$D1"), a.store.puts)
+            assertEquals(PAIRING_ALIASES, a.store.puts.toSet())
         }
         Bench(this).run {
             var civilOffsetMs = 0L
@@ -107,10 +107,13 @@ class PairingTest {
             val original = pairBody(SECRET_1, name = "Android A")
             assertPending(post("/v1/pair", original))
             tap()
+            // final_at_ms is the valid touch; the first 200 is fetched 5 000 ms later, so the retention cannot
+            // be counted from the first delivery (D15).
+            val finalAt = now
+            delay(5_000)
             val applied = post("/v1/pair", original)
             assertEquals(200, applied.status)
             val credentialA = assertNotNull(applied.pairing()?.get("credential")?.jsonPrimitive?.content)
-            val finalAt = now
 
             assertRejected(post("/v1/pair", pairBody(SECRET_1, name = "Android A")), 409, ErrorCode.OFFER_CONSUMED)
             assertRejected(post("/v1/pair", pairBody(SECRET_1, name = "Windows B")), 409, ErrorCode.OFFER_CONSUMED)
@@ -120,7 +123,7 @@ class PairingTest {
             assertEquals(200, retained.status)
             assertEquals(applied.json, retained.json, "an exact repeat returns the original result")
             delay(1)
-            assertRejected(post("/v1/pair", original), 409, ErrorCode.OFFER_CONSUMED)
+            assertRejected(post("/v1/pair", original), 409, ErrorCode.OFFER_CONSUMED, "now == final_at_ms + 30 000")
 
             assertEquals(200, getState(credentialA).status)
             val snapshot = device.snapshot()
@@ -151,7 +154,10 @@ class PairingTest {
             assertEquals(1, winners.size)
             val loser = outcomes.filterIsInstance<PairingException>().single()
             assertEquals(ErrorCode.OFFER_CONSUMED, loser.code)
-            assertEquals(1, a.store.puts.size + b.store.puts.size, "a single put in total")
+            val stores = listOf(a.store, b.store)
+            assertEquals(1, stores.count { it.puts.isNotEmpty() }, "only the winner writes")
+            assertEquals(PAIRING_ALIASES, stores.single { it.puts.isNotEmpty() }.puts.toSet())
+            assertEquals(2, stores.sumOf { it.puts.size }, "a single pair of writes in total")
             assertEquals(listOf(winners.single().clientId), device.snapshot().clientIds)
             assertNoSecretsLogged()
         }
@@ -223,6 +229,28 @@ class PairingTest {
             assertEquals(OfferState.ACTIVE, device.snapshot().offerState)
             assertNoSecretsLogged()
         }
+        // D1 is already pinned with FP1: an offer naming D1 with another key never replaces the pin (D15).
+        Bench(this).run {
+            val a = pairFirst()
+            val pinBefore = a.client.store.values.getValue(PIN_ALIAS).copyOf()
+            val putsBefore = a.client.store.puts.size
+            val forged = Json.parseToJsonElement(requestOffer(a, "android")).jsonObject
+                .let { JsonObject(it + ("fingerprint" to JsonPrimitive(FP99))) }.toString()
+            val other = client(presented = FP99, store = a.client.store)
+            failure { pairWithTouch(other, other.client.decodeOffer(forged)) }
+            assertEquals(putsBefore, a.client.store.puts.size, "no alias is written")
+            assertContentEquals(pinBefore, a.client.store.values.getValue(PIN_ALIAS))
+            assertEquals(a.credential, a.client.store.credential())
+
+            // The board answers with another key (e.g. after a physical reset): nothing is replaced or deleted.
+            val reset = client(presented = FP99, store = a.client.store)
+            val result = outcomeAny { reset.client.checkAccess(a.device) }
+            assertTrue(result == false || result is PairingException, "access is not granted")
+            assertEquals(0, reset.transport.applicationBytes, "no credential is sent")
+            assertEquals(PAIRING_ALIASES, a.client.store.values.keys, "the old aliases are kept")
+            assertContentEquals(pinBefore, a.client.store.values.getValue(PIN_ALIAS))
+            assertNoSecretsLogged()
+        }
     }
 
     @Test
@@ -253,6 +281,11 @@ class PairingTest {
             val snapshot = device.snapshot()
             assertTrue(snapshot.clientIds.isEmpty())
             assertEquals(OfferState.CONSUMED, snapshot.offerState)
+            // The rejection is retained from the window expiry (final_at_ms = 15 000) for 30 000 ms (D15).
+            delay(44_999 - now)
+            assertRejected(post("/v1/pair", body), 409, ErrorCode.CONFIRMATION_EXPIRED)
+            delay(1)
+            assertRejected(post("/v1/pair", body), 409, ErrorCode.OFFER_CONSUMED)
         }
     }
 
@@ -279,7 +312,20 @@ class PairingTest {
             assertTrue(UUID.matches(paired.clientId))
             assertEquals(202, a.transport.statuses.first())
             assertEquals(200, a.transport.statuses.last())
-            assertEquals(listOf("pairing/$D1"), a.store.puts)
+            assertEquals(listOf(PIN_ALIAS, CREDENTIAL_ALIAS), a.store.puts, "first /pin, then the credential")
+            val pin = Json.parseToJsonElement(a.store.values.getValue(PIN_ALIAS).decodeToString()).jsonObject
+            assertEquals(
+                buildJsonObject {
+                    put("device_id", D1)
+                    put("fingerprint", FP1)
+                    put("host", HOST)
+                    put("port", 443)
+                    put("client_id", paired.clientId)
+                    put("client_kind", "android")
+                },
+                pin,
+                "exactly the six pin fields",
+            )
 
             val state = getState(a.store.credential())
             assertEquals(200, state.status)
@@ -297,14 +343,17 @@ class PairingTest {
         Bench(this).run {
             val a = pairFirst()
             val credentialBefore = a.client.store.values.getValue("pairing/$D1").copyOf()
+            val pinBefore = a.client.store.values.getValue(PIN_ALIAS).copyOf()
             val offerJson = requestOffer(a, "windows")
             val b = client(ClientPlatform.WINDOWS, "Windows B")
             val pairedB = pairWithTouch(b, b.client.decodeOffer(offerJson))
             assertNotEquals(a.device.clientId, pairedB.clientId)
             assertEquals(ClientPlatform.WINDOWS, pairedB.clientKind)
-            assertEquals(listOf("pairing/$D1"), b.store.puts)
+            assertEquals(PAIRING_ALIASES, b.store.puts.toSet())
             assertEquals(200, getState(a.credential).status)
             assertContentEquals(credentialBefore, a.client.store.values.getValue("pairing/$D1"))
+            assertEquals(PAIRING_ALIASES, a.client.store.values.keys, "A keeps both aliases")
+            assertContentEquals(pinBefore, a.client.store.values.getValue(PIN_ALIAS))
             assertEquals(listOf(a.device.clientId, pairedB.clientId).sorted(), device.snapshot().clientIds.sorted())
             assertNoSecretsLogged()
         }
@@ -315,9 +364,9 @@ class PairingTest {
         Bench(this).run {
             val a = pairFirst()
             val forged = pairBody(SECRET_FORGED, name = "Windows B")
-            assertRejected(post("/v1/pair", forged), 401, ErrorCode.UNAUTHENTICATED)
+            assertUnauthenticated(post("/v1/pair", forged))
             tap()
-            assertRejected(post("/v1/pair", forged), 401, ErrorCode.UNAUTHENTICATED)
+            assertUnauthenticated(post("/v1/pair", forged))
             val snapshot = device.snapshot()
             assertEquals(listOf(a.device.clientId), snapshot.clientIds)
             assertFalse(snapshot.confirmationPending)
@@ -340,10 +389,33 @@ class PairingTest {
             assertEquals("applied", applied.text("status"))
 
             val denied = getState(a.credential)
-            assertEquals(401, denied.status)
+            assertUnauthenticated(denied)
             assertNoState(denied)
             assertEquals(200, getState(b.credential).status)
             assertEquals(listOf(b.device.clientId), device.snapshot().clientIds)
+
+            // A deletes both aliases only after two consecutive 401 with a correct handshake (D15).
+            assertFalse(a.client.client.checkAccess(a.device))
+            assertTrue(a.client.transport.handshakes.last(), "the handshake used the pinned key")
+            assertEquals(PAIRING_ALIASES, a.client.store.values.keys, "a single 401 keeps the aliases")
+            assertFalse(a.client.client.checkAccess(a.device))
+            assertTrue(a.client.store.values.isEmpty(), "the second consecutive 401 deletes them")
+            assertTrue(b.client.client.checkAccess(b.device))
+            assertEquals(PAIRING_ALIASES, b.client.store.values.keys)
+        }
+        // Isolated 401s (401, 200, 401) keep the aliases; the next consecutive 401 deletes them.
+        Bench(this).run {
+            val a = pairFirst()
+            val replies = ArrayDeque(listOf(401, 200, 401, 401))
+            val scripted = client(store = a.client.store, handler = { request ->
+                if (replies.removeFirst() == 200) device.handle(request) else unauthenticatedReply()
+            })
+            assertFalse(scripted.client.checkAccess(a.device))
+            assertTrue(scripted.client.checkAccess(a.device))
+            assertFalse(scripted.client.checkAccess(a.device))
+            assertEquals(PAIRING_ALIASES, a.client.store.values.keys, "no two consecutive 401 yet")
+            assertFalse(scripted.client.checkAccess(a.device))
+            assertTrue(a.client.store.values.isEmpty())
             assertNoSecretsLogged()
         }
     }
@@ -362,12 +434,8 @@ class PairingTest {
             delay(500)
             assertEquals(200, post("/v1/clients/revoke", revokeBody(a, a.device.clientId), a.credential).status)
 
-            val repeated = post("/v1/commands", command, a.credential)
-            assertRejected(repeated, 401, ErrorCode.UNAUTHENTICATED)
-            assertNoState(repeated)
-            val reacquire = post("/v1/control/acquire", controlBody(a), a.credential)
-            assertRejected(reacquire, 401, ErrorCode.UNAUTHENTICATED)
-            assertNoState(reacquire)
+            assertUnauthenticated(post("/v1/commands", command, a.credential))
+            assertUnauthenticated(post("/v1/control/acquire", controlBody(a), a.credential))
 
             val state = getState(b.credential).json
             assertEquals(JsonNull, state["owner_client_id"], "the lease ends like a release")
@@ -385,12 +453,12 @@ class PairingTest {
     fun foreignClientIsRejected_T02_17() = runTest {
         Bench(this).run {
             val a = pairFirst()
-            val state = getState(CREDENTIAL_X)
-            assertEquals(401, state.status)
-            assertNoState(state)
-            val acquire = post("/v1/control/acquire", controlBody(CLIENT_X, sequence = 1), CREDENTIAL_X)
-            assertRejected(acquire, 401, ErrorCode.UNAUTHENTICATED)
-            assertNoState(acquire)
+            // Same body for an unknown and an absent credential (D15).
+            assertUnauthenticated(getState(CREDENTIAL_X))
+            assertUnauthenticated(getState(null))
+            val acquireBody = controlBody(CLIENT_X, sequence = 1)
+            assertUnauthenticated(post("/v1/control/acquire", acquireBody, CREDENTIAL_X))
+            assertUnauthenticated(post("/v1/control/acquire", acquireBody, null))
             val seen = getState(a.credential).json
             assertEquals(JsonNull, seen["owner_client_id"])
             assertEquals(0L, seen["lease_epoch"]?.jsonPrimitive?.longOrNull)
@@ -404,15 +472,9 @@ class PairingTest {
         Bench(this).run {
             val a = pairFirst()
             requestOffer(a, "windows")
-            val attempts = listOf(
-                getState(SECRET_2),
-                post("/v1/control/acquire", controlBody(a.device.clientId, sequence = 10), SECRET_2),
-                post("/v1/commands", commandBody(a.device.clientId, sequence = 11, leaseEpoch = 1), SECRET_2),
-            )
-            for (attempt in attempts) {
-                assertEquals(401, attempt.status)
-                assertNoState(attempt)
-            }
+            assertUnauthenticated(getState(SECRET_2))
+            assertUnauthenticated(post("/v1/control/acquire", controlBody(a.device.clientId, sequence = 10), SECRET_2))
+            assertUnauthenticated(post("/v1/commands", commandBody(a.device.clientId, 11, leaseEpoch = 1), SECRET_2))
             val seen = getState(a.credential).json
             assertEquals(JsonNull, seen["owner_client_id"], "no lease was granted")
             assertEquals(0L, seen["lease_epoch"]?.jsonPrimitive?.longOrNull)
@@ -476,6 +538,48 @@ class PairingTest {
             failure { untouched.client.pair(untouched.client.decodeOffer(offerJson)) }
             assertTrue(untouched.store.puts.isEmpty())
         }
+
+        // If either write fails, both aliases are deleted and the pairing fails (D15).
+        for (failOn in listOf(PIN_ALIAS, CREDENTIAL_ALIAS)) {
+            Bench(this).run {
+                val failing = client(store = RecordingSecretStore(failOn = failOn))
+                val error = failure { pairWithTouch(failing, failing.client.decodeOffer(firstOffer())) }
+                assertEquals(PairingFailure.SECRET_STORE_FAILED, error.failure, failOn)
+                assertEquals(PIN_ALIAS, failing.store.puts.first(), "/pin is written first")
+                assertTrue(failing.store.values.isEmpty(), "$failOn: no alias remains")
+            }
+        }
+
+        // Reading: paired only with both aliases and a valid /pin; otherwise the other alias is deleted (D15).
+        Bench(this).run {
+            val a = pairFirst()
+            assertEquals(a.device.clientId, assertNotNull(a.client.client.loadPaired(D1)).clientId)
+            val pin = a.client.store.values.getValue(PIN_ALIAS)
+            val credential = a.client.store.values.getValue(CREDENTIAL_ALIAS)
+            val broken = mapOf(
+                "credential only" to mapOf(CREDENTIAL_ALIAS to credential),
+                "pin only" to mapOf(PIN_ALIAS to pin),
+                "damaged pin" to mapOf(PIN_ALIAS to "{".encodeToByteArray(), CREDENTIAL_ALIAS to credential),
+                "pin for another device" to mapOf(
+                    PIN_ALIAS to pin.decodeToString().replace(D1, D2).encodeToByteArray(),
+                    CREDENTIAL_ALIAS to credential,
+                ),
+            )
+            for ((variant, entries) in broken) {
+                a.client.store.values.clear()
+                a.client.store.values.putAll(entries)
+                assertNull(a.client.client.loadPaired(D1), variant)
+                assertTrue(a.client.store.values.isEmpty(), "$variant: the other alias is deleted")
+            }
+        }
+
+        // Manual forget deletes both aliases.
+        Bench(this).run {
+            val a = pairFirst()
+            assertEquals(PAIRING_ALIASES, a.client.store.values.keys)
+            a.client.client.forget(a.device)
+            assertTrue(a.client.store.values.isEmpty())
+        }
     }
 
     @Test
@@ -492,6 +596,8 @@ class PairingTest {
             assertTrue(a.device.clientId in snapshot.clientIds)
             assertFalse(snapshot.confirmationPending)
             assertEquals(200, getState(a.credential).status)
+            assertTrue(a.client.client.checkAccess(a.device))
+            assertEquals(PAIRING_ALIASES, a.client.store.values.keys, "A keeps both aliases")
         }
         // A revokes itself: applied at once, without touch.
         Bench(this).run {
@@ -500,7 +606,11 @@ class PairingTest {
             val applied = post("/v1/clients/revoke", revokeBody(a, a.device.clientId), a.credential)
             assertEquals(200, applied.status)
             assertEquals("applied", applied.text("status"))
-            assertEquals(401, getState(a.credential).status)
+            assertUnauthenticated(getState(a.credential))
+            // Detected as a received revocation: the aliases go after two consecutive 401 (D15).
+            assertFalse(a.client.client.checkAccess(a.device))
+            assertFalse(a.client.client.checkAccess(a.device))
+            assertTrue(a.client.store.values.isEmpty())
             val snapshot = device.snapshot()
             assertEquals(listOf(b.device.clientId), snapshot.clientIds)
             assertFalse(snapshot.confirmationPending)
@@ -526,6 +636,109 @@ class PairingTest {
             val snapshot = device.snapshot()
             assertEquals(listOf(a.device.clientId), snapshot.clientIds)
             assertEquals(OfferState.CONSUMED, snapshot.offerState, "no new offer was issued")
+
+            // Paired and without network: ALREADY_PAIRED is checked first (D15).
+            device.networkLost()
+            val noNetwork = usb("offer.create") { put("client_kind", "windows") }
+            assertEquals("ALREADY_PAIRED", noNetwork.text("code"))
+            assertNoSecretsLogged()
+        }
+    }
+
+    @Test
+    fun usbOfferRequiresNetwork_T02_28() = runTest {
+        Bench(this).run {
+            assertEquals(JsonNull, usb("hello")["host"])
+            val rejected = usb("offer.create") { put("client_kind", "android") }
+            assertEquals("rejected", rejected.text("status"))
+            assertEquals("NETWORK_REQUIRED", rejected.text("code"))
+            assertTrue(rejected["offer"] == null || rejected["offer"] == JsonNull, "no offer over USB")
+            assertFalse(SECRET_PREFIX in rejected.toString(), "no secret over USB")
+            assertNull(device.snapshot().offerState, "no offer was issued")
+
+            usb("wifi.set") {
+                put("ssid", WIFI_SSID)
+                put("password", WIFI_PASSWORD)
+            }
+            assertEquals("applied", usb("offer.create") { put("client_kind", "android") }.text("status"))
+
+            // The network is lost before any client paired: NETWORK_REQUIRED again.
+            device.networkLost()
+            assertEquals("NETWORK_REQUIRED", usb("offer.create") { put("client_kind", "android") }.text("code"))
+            assertNoSecretsLogged()
+        }
+    }
+
+    @Test
+    fun localDeadlineOnlyGatesFirstRequest_T02_29() = runTest {
+        // Local deadline passed (now >= expiresAt): nothing is sent.
+        Bench(this).run {
+            val offerJson = firstOffer()
+            val a = client()
+            val offer = a.client.decodeOffer(offerJson)
+            delay(offer.expiresAt - now)
+            val error = failure { a.client.pair(offer) }
+            assertEquals(PairingFailure.LOCAL_OFFER_EXPIRED, error.failure)
+            assertTrue(a.transport.handshakes.isEmpty(), "no connection is opened")
+            assertTrue(a.store.puts.isEmpty())
+            assertEquals(OfferState.ACTIVE, device.snapshot().offerState)
+        }
+        // After the first 202 the client keeps repeating past expiresAt: the device decides.
+        Bench(this).run {
+            val a = client()
+            val offer = a.client.decodeOffer(firstOffer())
+            delay(59_000)
+            launch {
+                delay(2_000)
+                val pressed = now
+                delay(500)
+                device.touch(pressed, now)
+            }
+            val paired = a.client.pair(offer)
+            assertEquals(D1, paired.deviceId)
+            assertEquals(202, a.transport.statuses.first())
+            assertEquals(200, a.transport.statuses.last())
+            assertTrue(a.transport.sentAt.any { it >= offer.expiresAt }, "repeated after the local deadline")
+            assertEquals(listOf(PIN_ALIAS, CREDENTIAL_ALIAS), a.store.puts)
+        }
+    }
+
+    @Test
+    fun pendingPairingStopsAfterRetryCap_T02_30() = runTest {
+        Bench(this).run {
+            // A device that never gives a final answer.
+            val a = client(handler = { request -> pendingReply(request) })
+            val offer = a.client.decodeOffer(offerJson())
+            val error = failure { a.client.pair(offer) }
+            assertEquals(PairingFailure.UNCONFIRMED, error.failure)
+            // The cap counts from the first request sent (D15).
+            val first = a.transport.sentAt.first()
+            assertTrue(a.transport.sentAt.last() in first + 19_000..first + 20_000, "repeats until the 20 000 ms cap")
+            assertTrue(now - first <= 20_000, "gives up at the cap")
+            assertTrue(a.transport.sentAt.zipWithNext().all { (x, y) -> y - x == 1_000L }, "every 1 000 ms")
+            assertEquals(1, a.transport.bodies.toSet().size, "always the exact same request")
+            assertTrue(a.store.puts.isEmpty())
+            assertNoSecretsLogged()
+        }
+    }
+
+    @Test
+    fun storageFailureConsumesOffer_T02_31() = runTest {
+        Bench(this, storage = RegistryStorage { false }).run {
+            firstOffer()
+            val body = pairBody(SECRET_1)
+            assertPending(post("/v1/pair", body))
+            tap()
+            val failed = post("/v1/pair", body)
+            assertRejected(failed, 500, ErrorCode.STORAGE_FAILED)
+            val snapshot = device.snapshot()
+            assertTrue(snapshot.clientIds.isEmpty(), "the client is not registered")
+            assertEquals(OfferState.CONSUMED, snapshot.offerState, "STORAGE_FAILED leaves the offer consumed")
+            assertRejected(post("/v1/pair", body), 500, ErrorCode.STORAGE_FAILED)
+
+            // A new offer replaces the old one: the old secret no longer authenticates (D15).
+            assertEquals("applied", usb("offer.create") { put("client_kind", "android") }.text("status"))
+            assertUnauthenticated(post("/v1/pair", body))
             assertNoSecretsLogged()
         }
     }
@@ -559,6 +772,9 @@ private val SECRET_1 = synthetic("$SECRET_PREFIX-0001")
 private val SECRET_2 = synthetic("$SECRET_PREFIX-0002")
 private val SECRET_FORGED = synthetic("$SECRET_PREFIX-9999")
 private val CREDENTIAL_X = synthetic("$CREDENTIAL_PREFIX-X")
+private const val CREDENTIAL_ALIAS = "pairing/$D1"
+private const val PIN_ALIAS = "pairing/$D1/pin"
+private val PAIRING_ALIASES = setOf(CREDENTIAL_ALIAS, PIN_ALIAS)
 private val UUID = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 private val STATE_FIELDS =
     setOf("version", "boot_id", "expression", "owner_client_id", "lease_epoch", "lease_remaining_ms", "uptime_ms")
@@ -597,6 +813,13 @@ private suspend fun failure(block: suspend () -> Any?): PairingException {
     fail("expected a PairingException")
 }
 
+private suspend fun outcomeAny(block: suspend () -> Any): Any =
+    try {
+        block()
+    } catch (e: PairingException) {
+        e
+    }
+
 private suspend fun outcome(block: suspend () -> PairedDevice): Any =
     try {
         block()
@@ -606,12 +829,13 @@ private suspend fun outcome(block: suspend () -> PairedDevice): Any =
 
 // --- Test doubles ---
 
-private class RecordingSecretStore : SecretStore {
+private class RecordingSecretStore(private val failOn: String? = null) : SecretStore {
     val values = mutableMapOf<String, ByteArray>()
     val puts = mutableListOf<String>()
 
     override fun put(alias: String, value: ByteArray) {
         puts += alias
+        if (alias == failOn) throw IllegalStateException("simulated store failure")
         values[alias] = value.copyOf()
     }
 
@@ -640,11 +864,14 @@ private class SequenceTokens(vararg values: String) : TokenSource {
 
 /** Simulated TLS: reports the presented key fingerprint and records what crosses after the handshake. */
 private class SimulatedTlsTransport(
-    private val device: PairingDevice,
     private val presentedFingerprint: String,
+    private val clock: MonotonicClock,
+    private val handler: suspend (WireRequest) -> WireResponse,
 ) : TlsTransport {
     val handshakes = mutableListOf<Boolean>()
     val statuses = mutableListOf<Int>()
+    val sentAt = mutableListOf<Long>()
+    val bodies = mutableListOf<String>()
     var applicationBytes = 0
 
     override suspend fun open(host: String, port: Int, verifyPeer: (fingerprint: String) -> Boolean): TlsConnection {
@@ -655,7 +882,9 @@ private class SimulatedTlsTransport(
             override suspend fun send(request: WireRequest): WireResponse {
                 applicationBytes += listOfNotNull(request.method, request.path, request.contentType, request.authorization)
                     .sumOf { it.encodeToByteArray().size } + request.body.encodeToByteArray().size
-                return device.handle(request).also { statuses += it.status }
+                sentAt += clock.nowMs()
+                bodies += request.body
+                return handler(request).also { statuses += it.status }
             }
 
             override fun close() = Unit
@@ -688,13 +917,46 @@ private fun assertPending(answer: Answer, message: String? = null) {
     assertNotNull(answer.json["confirmation"] as? JsonObject, message)
 }
 
-private fun assertRejected(answer: Answer, status: Int, code: ErrorCode) {
-    assertEquals(status, answer.status)
-    assertEquals("rejected", answer.text("status"))
-    assertEquals(code.name, answer.text("code"))
+private fun assertRejected(answer: Answer, status: Int, code: ErrorCode, message: String? = null) {
+    assertEquals(status, answer.status, message)
+    assertEquals("rejected", answer.text("status"), message)
+    assertEquals(code.name, answer.text("code"), message)
     assertTrue(answer.json["confirmation"] == null || answer.json["confirmation"] == JsonNull, "no confirmation")
     assertNull(answer.pairing())
 }
+
+/** The single 401 body of D15 on every route: no request_id echo and no route fields, whatever the cause. */
+private fun assertUnauthenticated(answer: Answer) {
+    assertEquals(401, answer.status)
+    val expected = buildJsonObject {
+        put("version", 1)
+        put("request_id", JsonNull)
+        put("status", "rejected")
+        put("state", JsonNull)
+        put("code", ErrorCode.UNAUTHENTICATED.name)
+    }
+    assertEquals(expected, answer.json)
+}
+
+private fun unauthenticatedReply(): WireResponse = WireResponse(
+    401,
+    """{"version":1,"request_id":null,"status":"rejected","state":null,"code":"UNAUTHENTICATED"}""",
+)
+
+private fun requestIdOf(body: String): String? = Json.parseToJsonElement(body).jsonObject.text("request_id")
+
+/** 202 `pending_confirmation` for any pairing request, from a device that never decides. */
+private fun pendingReply(request: WireRequest): WireResponse = WireResponse(
+    202,
+    buildJsonObject {
+        put("version", 1)
+        put("request_id", requestIdOf(request.body))
+        put("status", "pending_confirmation")
+        put("code", JsonNull)
+        put("confirmation", buildJsonObject { put("expires_in_ms", 15_000) })
+        put("pairing", JsonNull)
+    }.toString(),
+)
 
 private fun assertNoState(answer: Answer) {
     assertTrue(answer.json.keys.intersect(STATE_FIELDS - "version").isEmpty(), "no state fields")
@@ -707,6 +969,7 @@ private class Bench(
     private val scope: TestScope,
     deviceId: String = D1,
     fingerprint: String = FP1,
+    storage: RegistryStorage = RegistryStorage { true },
 ) {
     val log = CapturedLog()
     val clock = MonotonicClock { scope.testScheduler.currentTime }
@@ -720,6 +983,7 @@ private class Bench(
         provisioning = true,
         log,
         BOOT,
+        storage,
     )
     private var requests = 0
 
@@ -731,9 +995,10 @@ private class Bench(
         presented: String = FP1,
         target: PairingDevice = device,
         civil: CivilClock = CivilClock { CIVIL_EPOCH_MS + now },
+        store: RecordingSecretStore = RecordingSecretStore(),
+        handler: suspend (WireRequest) -> WireResponse = { target.handle(it) },
     ): ClientSide {
-        val store = RecordingSecretStore()
-        val transport = SimulatedTlsTransport(target, presented)
+        val transport = SimulatedTlsTransport(presented, clock, handler)
         return ClientSide(PairingClient(transport, store, clock, civil, kind, name, log), store, transport)
     }
 
@@ -763,8 +1028,8 @@ private class Bench(
     suspend fun post(path: String, body: String, bearer: String? = null): Answer =
         answer(device.handle(WireRequest("POST", path, "application/json", bearer?.let { "Bearer $it" }, body)))
 
-    suspend fun getState(bearer: String): Answer =
-        answer(device.handle(WireRequest("GET", "/v1/state", null, "Bearer $bearer", "")))
+    suspend fun getState(bearer: String?): Answer =
+        answer(device.handle(WireRequest("GET", "/v1/state", null, bearer?.let { "Bearer $it" }, "")))
 
     private fun answer(response: WireResponse): Answer =
         Answer(response.status, response.body.takeIf { it.isNotBlank() }?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap()))

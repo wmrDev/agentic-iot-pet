@@ -14,7 +14,7 @@
   - Paso 2 (28-11-2026): [`PairingTest`](../../../apps/shared/src/commonTest/kotlin/pet/pairing/PairingTest.kt) con los 19 casos compartidos y esqueleto de API sin lógica; los 19 fallan con `NotImplementedError` y los 21 de T01 pasan; revisión D10 aplicada en `f880c86` ([resultado en rojo](../../../docs/pruebas/resultados/2026-11-28-T02-tests-rojo.md)). Falta la implementación (paso 3).
 - [ ] 2.3 Verificar: Primera app autorizada con identidad verificada; QR vencido/reutilizado y cliente revocado rechazados; no se desactiva TLS.
 - [ ] 2.4 Adjuntar evidencia y revisión cruzada antes de cerrar.
-  - [Casos preparados sin placa](../../../docs/pruebas/T02-casos.md): 27 casos planificados (19 compartidos, 1 manual en Android, 3 de simulador y 4 de placa) y preguntas abiertas del contrato. Sin implementación ni resultados.
+  - [Casos preparados sin placa](../../../docs/pruebas/T02-casos.md): 31 casos planificados (23 compartidos, 1 manual en Android, 3 de simulador y 4 de placa) y preguntas abiertas del contrato. Sin implementación ni resultados.
 
 ## 3. T03 Expresión confirmada de extremo a extremo por HTTPS
 - [ ] 3.1 Revisar contrato, dependencias y alcance del issue [#6](https://github.com/WaltherMoraRivera/agentic-iot-pet/issues/6).

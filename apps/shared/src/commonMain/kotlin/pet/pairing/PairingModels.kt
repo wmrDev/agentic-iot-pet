@@ -37,6 +37,15 @@ enum class PairingFailure {
     /** The peer key fingerprint did not match during the TLS handshake; no application byte was sent. */
     IDENTITY_MISMATCH,
 
+    /** The local deadline `expiresAt` had passed; no request was sent (D15). */
+    LOCAL_OFFER_EXPIRED,
+
+    /** No final answer 20 000 ms after the first 202; shown as not confirmed, without `put` (D15). */
+    UNCONFIRMED,
+
+    /** Writing one of the two aliases failed; both were deleted (D15). */
+    SECRET_STORE_FAILED,
+
     /** The device answered with a stable rejection code. */
     REJECTED,
 
@@ -68,6 +77,11 @@ fun interface TokenSource {
 /** Joins the network given over USB. Returns the obtained host, or null when joining failed (`WIFI_FAILED`). */
 fun interface WifiJoiner {
     fun join(ssid: String, password: String): String?
+}
+
+/** Writes the client registry to NVS. Returns false when the write failed (`STORAGE_FAILED`). */
+fun interface RegistryStorage {
+    fun commit(clientIds: List<String>): Boolean
 }
 
 /** Civil clock of the client, in epoch milliseconds. Only for display; never decides acceptance. */

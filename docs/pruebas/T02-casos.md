@@ -86,16 +86,40 @@ Un caso del entorno Compartido prueba las reglas del cliente y del modelo del di
 | T02-27 `usbOfferRejectedWhenAlreadyPaired` | A está emparejado. Se entra en modo de aprovisionamiento y se envían por USB `hello`, `wifi.set` y `offer.create`. | `hello` y `wifi.set` se aplican. `offer.create` se rechaza con `ALREADY_PAIRED` *(contrato, pregunta 10)*: las altas siguientes van por `POST /v1/pair/offers` (D05). | No se emite oferta ni secreto por USB. El registro mantiene solo a A. | Compartido (canal USB simulado). Repetir en placa |
 | T02-25 `cameraPermissionRequestedOnlyForScan` | La app Android se instala de nuevo y se usa sin escanear. Luego se abre el escaneo de QR. | El permiso de cámara se pide solo al abrir el escaneo. Si se deniega, el alta no avanza y queda la entrada de dirección manual. | Ningún uso de la cámara fuera del escaneo. | Android real, sin placa (manual) |
 
+## Ajustes de D15
+
+[D15](../equipo/DECISIONES.md) (PR #52) cerró cinco huecos que dejaron los tests del paso 2. Estas reglas se suman a las expectativas de las tablas anteriores.
+
+| Caso | Expectativa añadida |
+|---|---|
+| T02-02, T02-04, T02-12, T02-13 | Un alta aplicada escribe dos alias en `SecretStore`: primero `pairing/<device_id>/pin` y después `pairing/<device_id>`. El `/pin` es un JSON con exactamente `device_id`, `fingerprint`, `host`, `port`, `client_id` y `client_kind`. En T02-04, una sola pareja de escrituras en total, solo del ganador |
+| T02-03 | La retención cuenta desde `final_at_ms`, el toque válido, y no desde la primera entrega del 200: la repetición se responde mientras `now_ms < final_at_ms + 30 000`. El test pide el primer 200 5 000 ms después del toque |
+| T02-07 | Con D1 ya fijado, una oferta para D1 con otra huella no reemplaza el `/pin`. Un handshake con otra clave (por ejemplo, tras un restablecimiento físico) no concede acceso, no envía la credencial y conserva los dos alias |
+| T02-10 | El rechazo `CONFIRMATION_EXPIRED` se retiene 30 000 ms desde el vencimiento de la ventana; después la repetición recibe `OFFER_CONSUMED` |
+| T02-14, T02-15, T02-16, T02-17, T02-18, T02-26 | Todo 401, incluido el de `POST /v1/pair`, tiene exactamente el cuerpo `{"version":1,"request_id":null,"status":"rejected","state":null,"code":"UNAUTHENTICATED"}`, el mismo para credencial ausente, desconocida o revocada |
+| T02-15, T02-26 | La app borra los dos alias solo tras dos 401 seguidos, en peticiones distintas y con un handshake correcto. Un 401 aislado (401, 200, 401) no los borra |
+| T02-22 | Si falla cualquiera de las dos escrituras, se borran ambos alias y el alta falla. El dispositivo cuenta como emparejado solo con los dos alias y un `/pin` válido para su `device_id`; si falta uno o está dañado, se borra el otro. El olvido manual borra ambos |
+| T02-27 | Con clientes registrados y sin red, `offer.create` responde `ALREADY_PAIRED`, porque esa comprobación va antes que `NETWORK_REQUIRED` |
+
+Casos nuevos:
+
+| ID / test planificado | Precondición y entrada | Resultado esperado | Sin efecto observable | Entorno |
+|---|---|---|---|---|
+| T02-28 `usbOfferRequiresNetwork` | Modo de aprovisionamiento, sin clientes y sin `wifi.set`. Se envía `offer.create`; luego se aplica `wifi.set` y se repite; después se pierde la red y se repite otra vez. | Sin `host`: rechazo `NETWORK_REQUIRED` *(contrato)*. Con red, la oferta se emite. | Ni oferta ni secreto por USB mientras falta `host`. | Compartido (canal USB simulado) |
+| T02-29 `localDeadlineOnlyGatesFirstRequest` | A escanea en t=0 y llama al alta cuando `now >= expiresAt`. En otra instancia, A reserva en t=59 000 y el toque llega después de su plazo local. | En la primera, falla localmente sin conectar. En la segunda, A sigue repitiendo tras su plazo local y recibe 200 *(contrato)*. | En la primera: ninguna conexión ni `put`, y la oferta sigue `active`. | Compartido |
+| T02-30 `pendingPairingStopsAfterRetryCap` | La placa responde siempre 202. | La app repite la petición exacta cada 1 000 ms y se rinde a los 20 000 ms desde la primera petición enviada. El alta queda como no confirmada *(contrato)*. | Sin `put`. | Compartido |
+| T02-31 `storageFailureConsumesOffer` | Alta reservada y tocada, con la escritura del registro en NVS fallando. Luego la placa emite otra oferta y se repite la petición antigua. | 500 `STORAGE_FAILED`, retenido para las repeticiones. Con la oferta nueva, la repetición con el secreto antiguo recibe 401 *(contrato)*. | Ningún cliente registrado. La oferta queda `consumed`. | Compartido. Repetir en placa |
+
 ## Resumen
 
 | Entorno | Casos | Cantidad |
 |---|---|---|
-| Compartido (sin placa) | T02-01 a T02-07, T02-10, T02-12 a T02-18, T02-20, T02-22, T02-26 y T02-27 | 19 |
+| Compartido (sin placa) | T02-01 a T02-07, T02-10, T02-12 a T02-18, T02-20, T02-22 y T02-26 a T02-31 | 23 |
 | Android real, sin placa (manual) | T02-25 | 1 |
 | Simulador (sin placa) | T02-08, T02-09 y T02-19 | 3 |
 | Placa | T02-11, T02-21, T02-23 y T02-24 | 4 |
 
-Total: 27 casos. Además, T02-01, T02-03, T02-08, T02-12, T02-15 y T02-27 deben repetirse en placa para registrar `P04` y `P19` parciales. Los casos del simulador requieren antes que el simulador sirva HTTPS. Por el paso 2 del plan, los tests compartidos se escriben primero y se observa que fallan por falta de implementación.
+Total: 31 casos. Además, T02-01, T02-03, T02-08, T02-12, T02-15, T02-27 y T02-31 deben repetirse en placa para registrar `P04` y `P19` parciales. Los casos del simulador requieren antes que el simulador sirva HTTPS. Por el paso 2 del plan, los tests compartidos se escriben primero y se observa que fallan por falta de implementación.
 
 ## Preguntas abiertas del contrato que bloquean la implementación
 
