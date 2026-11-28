@@ -16,7 +16,7 @@
 - [ ] 2.4 Adjuntar evidencia y revisión cruzada antes de cerrar.
 
 ## 3. V01 Lenguaje visual, expresiones y flujos de la interfaz
-- [ ] 3.1 Revisar contrato, dependencias y alcance del issue [#3](https://github.com/WaltherMoraRivera/agentic-iot-pet/issues/3).
+- [x] 3.1 Revisar contrato, dependencias y alcance del issue [#3](https://github.com/wmrDev/agentic-iot-pet/issues/3).
 - [x] 3.2 Implementar o documentar el resultado solicitado y sus pruebas pertinentes.
   - Avance 2026-11-25 (parcial): primer boceto de la cara (estilo B) en `docs/diseno/`.
   - Avance 2026-11-27: mockup navegable `docs/diseno/mockup.html` (conexión, estudio, chat, estado y flujo EVA02 con datos simulados), ceño de «Concentrada» suavizado y prueba `node docs/diseno/probar-mockup.mjs`.
