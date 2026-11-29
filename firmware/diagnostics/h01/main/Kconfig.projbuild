@@ -12,6 +12,8 @@ menu "H01 bench"
             bool "I2C bus scan (OLED address)"
         config H01_TEST_OLED
             bool "OLED border and two eyes"
+        config H01_TEST_OLED_BLINK
+            bool "OLED blinking eyes (V01 sketch, bench demo)"
         config H01_TEST_MIC
             bool "INMP441 relative level"
         config H01_TEST_AMP

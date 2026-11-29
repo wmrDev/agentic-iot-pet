@@ -17,5 +17,6 @@ void bench_idle_forever(const char *reason);
 void test_touch_led_run(void);
 void test_i2c_scan_run(void);
 void test_oled_run(void);
+void test_oled_blink_run(void);
 void test_mic_run(void);
 void test_amp_run(void);
