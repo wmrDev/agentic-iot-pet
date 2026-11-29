@@ -31,26 +31,26 @@ Estado al 27-11: según la guía del sábado, Winderson tiene la placa; Maximili
 
 | Elemento | Evidencia antes de la junta | ¿Presente el 28-11? | Variante o serigrafía | Consecuencia si falta |
 |---|---|---|---|---|
-| ESP32-S3 SuperMini | Confirmada: identificada con esptool y soldada (25-11, Winderson) | | | Sin banco ni pruebas en placa |
-| Cable USB de datos | Confirmado: la placa se detectó en `COM12` el 25-11 (conector y origen por anotar en la junta) | | | Sin carga ni monitor |
-| TTP223 | Confirmado por relato de Winderson (25-11), sin fotografía: soldado y medido | | | Sin gestos (H01 2.1, T04) |
-| LED + resistencia de 330 Ω | Confirmado por relato de Winderson (25-11), sin fotografía: probado con alimentación directa | | | Sin indicador de escucha |
-| OLED 1,3" 128×64 | Por confirmar (figuraba en carrito) | | Controlador: SH1106 / SSD1306 / no determinado | Sin H01 2.2; la cara queda en simulación |
-| INMP441 | Por confirmar (figuraba como adquirido) | | | Sin H01 2.3 ni reacción acústica |
-| MAX98357A | Por confirmar (compra separada sin confirmar) | | | Sin H01 2.4, sonidos ni A01 |
-| Parlante 3 W / 4 Ω | Por confirmar (figuraba como adquirido) | | | Igual que el MAX98357A |
-| Protoboard y jumpers | Por confirmar (carrito y pedido) | | | Montaje solo soldado |
-| Fuente USB-C 5 V / 3 A | Por confirmar (carrito) | | | Alimentar desde el PC; anotarlo en E10 |
-| Caja | Por confirmar (pedido; recomendada 158×90×60 mm) | | Medidas reales | Sin efecto en el banco |
+| ESP32-S3 SuperMini | Confirmada: identificada con esptool y soldada (25-11, Winderson) | Sí | Chip `ESP32-S3 FH4R2`: 4 MB de flash, 2 MB de PSRAM cuádruple, rev. v0.2. Llegó con la flash en blanco | Sin banco ni pruebas en placa |
+| Cable USB de datos | Confirmado: la placa se detectó en `COM12` el 25-11 (conector y origen por anotar en la junta) | Sí | USB-C de datos; carga y monitor por `COM12` | Sin carga ni monitor |
+| TTP223 | Confirmado por relato de Winderson (25-11), sin fotografía: soldado y medido | Sí | Módulo rojo «TOUCH», activo alto y momentáneo ([H01 2.1](../pruebas/resultados/2026-11-28-H01-ttp223-led.md)) | Sin gestos (H01 2.1, T04) |
+| LED + resistencia de 330 Ω | Confirmado por relato de Winderson (25-11), sin fotografía: probado con alimentación directa | Sí | LED transparente; resistencia medida en 316 Ω | Sin indicador de escucha |
+| OLED 1,3" 128×64 | Por confirmar (figuraba en carrito) | Sí | Módulo `1.30" IIC V2.2`, **azul** (no blanca), controlador **SH1106** en 0x3C ([H01 2.2](../pruebas/resultados/2026-11-28-H01-oled.md)) | Sin H01 2.2; la cara queda en simulación |
+| INMP441 | Por confirmar (figuraba como adquirido) | Sí | Módulo circular de 6 pines; prueba funcional pendiente ([H01 2.3](../pruebas/resultados/2026-11-28-H01-inmp441.md)) | Sin H01 2.3 ni reacción acústica |
+| MAX98357A | Por confirmar (compra separada sin confirmar) | No revisado en la junta | | Sin H01 2.4, sonidos ni A01 |
+| Parlante 3 W / 4 Ω | Por confirmar (figuraba como adquirido) | No revisado en la junta | | Igual que el MAX98357A |
+| Protoboard y jumpers | Por confirmar (carrito y pedido) | Sí | Protoboard de 400 puntos; jumpers macho-macho y macho-hembra | Montaje solo soldado |
+| Fuente USB-C 5 V / 3 A | Por confirmar (carrito) | No revisado en la junta | | Alimentar desde el PC; anotarlo en E10 |
+| Caja | Por confirmar (pedido; recomendada 158×90×60 mm) | No revisado en la junta | Medidas reales | Sin efecto en el banco |
 
 ### Instrumentos
 
 | Instrumento | Evidencia antes de la junta | ¿Presente el 28-11? | Marca y modelo | Consecuencia si falta |
 |---|---|---|---|---|
-| Multímetro | Hay al menos uno: Winderson midió tensiones el 25-11 (marca y modelo sin registrar) | | | Sin continuidad ni tensiones: no se energiza ningún módulo |
-| Escala de corriente del multímetro (10 A) | Por confirmar | | | E10 de corriente queda `NO EJECUTADA` |
+| Multímetro | Hay al menos uno: Winderson midió tensiones el 25-11 (marca y modelo sin registrar) | Sí | DT-830B (sin zumbador de continuidad) | Sin continuidad ni tensiones: no se energiza ningún módulo |
+| Escala de corriente del multímetro (10 A) | Por confirmar | Sí | El DT-830B tiene escalas de 200 mA y 10 A; E10 no se ejecutó | E10 de corriente queda `NO EJECUTADA` |
 | Medidor USB en línea | No figura en ningún pedido | | | E10 solo con el multímetro en serie, o `NO EJECUTADA` |
-| Adaptador USB-UART de 3,3 V | No figura en ningún pedido | | | Paso 1.5 de la hoja de banco `NO EJECUTADA` |
+| Adaptador USB-UART de 3,3 V | No figura en ningún pedido | No usado | No hizo falta: el USB no se cayó con firmware cargado | Paso 1.5 de la hoja de banco `NO EJECUTADA` |
 
 Al terminar la junta: completar las columnas vacías, pasar las fotos de serigrafía al registro de H01 correspondiente y corregir la tabla inicial de este archivo con el estado real.
 
