@@ -242,6 +242,12 @@ class PairingTest {
             assertContentEquals(pinBefore, a.client.store.values.getValue(PIN_ALIAS))
             assertEquals(a.credential, a.client.store.credential())
 
+            // A PairedDevice naming another key is not a source of trust: only the pin in SecretStore is (D15).
+            val impostor = client(presented = FP99, store = a.client.store)
+            val forgedDevice = PairedDevice(D1, FP99, a.device.clientId, ClientPlatform.ANDROID, HOST, 443)
+            assertFalse(impostor.client.checkAccess(forgedDevice))
+            assertEquals(0, impostor.transport.applicationBytes, "the credential is not sent to another key")
+
             // The board answers with another key (e.g. after a physical reset): nothing is replaced or deleted.
             val reset = client(presented = FP99, store = a.client.store)
             val result = outcomeAny { reset.client.checkAccess(a.device) }
@@ -720,6 +726,25 @@ class PairingTest {
             assertTrue(a.transport.sentAt.zipWithNext().all { (x, y) -> y - x == 1_000L }, "every 1 000 ms")
             assertEquals(1, a.transport.bodies.toSet().size, "always the exact same request")
             assertTrue(a.store.puts.isEmpty())
+            assertNoSecretsLogged()
+        }
+    }
+
+    // D15: the 30 000 ms retention lets the client recover a lost 200 by repeating the exact request.
+    @Test
+    fun lostFinalReplyIsRecoveredByRepeating_T02_30() = runTest {
+        Bench(this).run {
+            var dropped = 0
+            val a = client(handler = { request ->
+                val reply = device.handle(request)
+                if (reply.status == 200 && dropped++ == 0) throw IllegalStateException("connection reset")
+                reply
+            })
+            val paired = pairWithTouch(a, a.client.decodeOffer(firstOffer()))
+            assertEquals(1, dropped - 1, "the first 200 was lost and the repeat received the retained one")
+            assertEquals(listOf(paired.clientId), device.snapshot().clientIds)
+            assertEquals(listOf(PIN_ALIAS, CREDENTIAL_ALIAS), a.store.puts)
+            assertEquals(1, a.transport.bodies.toSet().size, "always the exact same request")
             assertNoSecretsLogged()
         }
     }

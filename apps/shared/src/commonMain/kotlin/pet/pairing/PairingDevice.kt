@@ -58,8 +58,11 @@ class PairingDevice(
         var reservation: Reservation? = null
     }
 
-    /** A `POST /v1/pair` that reserved the offer. [final] is fixed at [finalAt] and retained for 30 000 ms. */
-    private class Reservation(val requestId: String, val body: JsonObject, val reservedAt: Long) {
+    /**
+     * A `POST /v1/pair` that reserved the offer. Only the SHA-256 of its exact body is kept, never the secret.
+     * [final] is fixed at [finalAt] and dropped with the whole reservation 30 000 ms later.
+     */
+    private class Reservation(val requestId: String, val bodyHash: ByteArray, val clientName: String, val reservedAt: Long) {
         var final: WireResponse? = null
         var finalAt = 0L
     }
@@ -106,16 +109,20 @@ class PairingDevice(
         val op = (loose?.get("op") as? JsonPrimitive)?.takeIf { it.isString }?.content
         val requestId = (loose?.get("request_id") as? JsonPrimitive)?.content?.takeIf(canonicalUuid::matches)
         val reply = when {
-            loose == null -> usbReply(null, null, INVALID_MESSAGE)
             !provisioning || now - bootedAt >= PROVISIONING_MS -> usbReply(op, requestId, PROVISIONING_INACTIVE)
+            loose == null -> usbReply(null, null, INVALID_MESSAGE)
             else -> usbOperation(op, requestId, text.removePrefix(USB_PREFIX), now)
         }
         log.log("usb op=${op ?: "-"} status=${(reply["status"] as JsonPrimitive).content} code=${reply.codeText()}")
         "$USB_PREFIX$reply\n"
     }
 
-    /** Handles one HTTPS request after the TLS layer: pairing, offers, clients, revocation, state and control. */
+    /**
+     * Handles one HTTPS request after the TLS layer: pairing, offers, clients, revocation, state and control.
+     * Without a network the board is unreachable: it throws [IllegalStateException] before any effect.
+     */
     suspend fun handle(request: WireRequest): WireResponse = mutex.withLock {
+        check(host != null) { "device has no network" }
         val now = clock.nowMs()
         expire(now)
         if (request.method == "POST" && request.path == "/v1/pair") pair(request, now) else authenticated(request, now)
@@ -165,6 +172,8 @@ class PairingDevice(
                 reservation.reservedAt + CONFIRMATION_MS)
             log.log("pairing rejected request_id=${reservation.requestId} code=${ErrorCode.CONFIRMATION_EXPIRED}")
         }
+        // The final result, which may hold a credential, lives only while now < final_at_ms + 30 000 (D15).
+        if (reservation?.final != null && now >= reservation.finalAt + RETENTION_MS) current?.reservation = null
         val revoke = pendingRevoke
         if (revoke != null && now >= revoke.reservedAt + CONFIRMATION_MS) {
             pendingRevoke = null
@@ -190,8 +199,7 @@ class PairingDevice(
             return
         }
         val credential = credentials.next()
-        val name = reservation.body.string("client_name")
-        clients += Client(clientId, current.kind, name, sha256(credential.encodeToByteArray()))
+        clients += Client(clientId, current.kind, reservation.clientName, sha256(credential.encodeToByteArray()))
         val pairing = buildJsonObject {
             put("client_id", clientId)
             put("client_kind", current.kind.wireName)
@@ -309,9 +317,10 @@ class PairingDevice(
         val current = offer
         val reservation = current?.reservation
         if (reservation != null && reservation.requestId == requestId) {
-            if (reservation.body != body) return pairReject(requestId, ErrorCode.ID_CONFLICT)
-            val final = reservation.final ?: return pending(reservation, now)
-            if (now < reservation.finalAt + RETENTION_MS) return final
+            if (!constantTimeEquals(sha256(request.body.encodeToByteArray()), reservation.bodyHash)) {
+                return pairReject(requestId, ErrorCode.ID_CONFLICT)
+            }
+            return reservation.final ?: pending(reservation, now)
         }
         if (current == null || !constantTimeEquals(sha256(secret.encodeToByteArray()), current.secretHash)) {
             return UNAUTHENTICATED_RESPONSE
@@ -326,7 +335,7 @@ class PairingDevice(
         if (clients.size >= MAX_CLIENTS) return pairReject(requestId, ErrorCode.CLIENT_LIMIT_REACHED)
         if (confirmationPending()) return pairReject(requestId, ErrorCode.CONFIRMATION_BUSY)
 
-        val reserved = Reservation(requestId, body, now)
+        val reserved = Reservation(requestId, sha256(request.body.encodeToByteArray()), body.string("client_name"), now)
         current.state = OfferState.RESERVED
         current.secret = null
         current.reservation = reserved

@@ -16,6 +16,7 @@ import pet.protocol.invalid
 import pet.protocol.readStrictObject
 import pet.protocol.string
 import pet.security.SecretStore
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -70,11 +71,6 @@ class PairingClient(
         if (pinned != null && pinned.certificateFingerprint != offer.certificateFingerprint) {
             fail(offer.deviceId, PairingFailure.IDENTITY_MISMATCH)
         }
-        val connection = try {
-            transport.open(offer.host, offer.port) { it == offer.certificateFingerprint }
-        } catch (_: TlsHandshakeException) {
-            fail(offer.deviceId, PairingFailure.IDENTITY_MISMATCH)
-        }
         val requestId = Uuid.random().toString()
         val request = WireRequest(
             "POST",
@@ -89,7 +85,7 @@ class PairingClient(
                 put("client_name", clientName)
             }.toString(),
         )
-        val pairing = connection.use { exchange(it, request, offer.deviceId) }
+        val pairing = exchange(offer, request)
         val paired = pairing?.let { toPaired(offer, it) } ?: fail(offer.deviceId, PairingFailure.UNEXPECTED_RESPONSE)
         persist(paired.first, paired.second)
         unauthenticatedInARow.remove(offer.deviceId)
@@ -97,29 +93,59 @@ class PairingClient(
         return paired.first
     }
 
-    /** Repeats the exact [request] every 1 000 ms while it receives 202; returns the `pairing` object of the 200. */
-    private suspend fun exchange(connection: TlsConnection, request: WireRequest, deviceId: String): JsonObject? {
+    /**
+     * Repeats the exact [request] every 1 000 ms while it receives 202, or after a lost reply (the device retains
+     * the final result 30 000 ms, D15), until 20 000 ms after the first send. Returns the `pairing` object of the 200.
+     * Every new connection checks the offer fingerprint during the handshake.
+     */
+    private suspend fun exchange(offer: PairingOffer, request: WireRequest): JsonObject? {
+        val deviceId = offer.deviceId
         val firstSentAt = clock.nowMs()
-        while (true) {
-            val response = connection.send(request)
-            val body = parse(response.body)
-            val status = (body?.get("status") as? JsonPrimitive)?.takeIf { it.isString }?.content
-            when {
-                response.status == 200 && status == "applied" -> return body?.get("pairing") as? JsonObject
-                response.status == 202 && status == "pending_confirmation" -> {
+        var connection: TlsConnection? = null
+        suspend fun waitOrGiveUp() {
+            if (clock.nowMs() - firstSentAt + RETRY_MS > RETRY_CAP_MS) fail(deviceId, PairingFailure.UNCONFIRMED)
+            delay(RETRY_MS)
+        }
+        try {
+            while (true) {
+                val response = try {
+                    val open = connection
+                        ?: transport.open(offer.host, offer.port) { it == offer.certificateFingerprint }
+                            .also { connection = it }
+                    open.send(request)
+                } catch (_: TlsHandshakeException) {
+                    fail(deviceId, PairingFailure.IDENTITY_MISMATCH)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Transport failure: the outcome is uncertain, so the same request is repeated (D15).
+                    connection?.let { runCatching { it.close() } }
+                    connection = null
+                    log.log("pairing reply lost device_id=$deviceId")
+                    null
+                }
+                if (response == null) {
+                    waitOrGiveUp()
+                    continue
+                }
+                val body = parse(response.body)
+                val status = (body?.get("status") as? JsonPrimitive)?.takeIf { it.isString }?.content
+                when {
+                    response.status == 200 && status == "applied" -> return body?.get("pairing") as? JsonObject
                     // After the first 202 the device decides; the local deadline no longer applies (D15).
-                    if (clock.nowMs() - firstSentAt + RETRY_MS > RETRY_CAP_MS) fail(deviceId, PairingFailure.UNCONFIRMED)
-                    delay(RETRY_MS)
+                    response.status == 202 && status == "pending_confirmation" -> waitOrGiveUp()
+                    status == "rejected" -> {
+                        val code = (body?.get("code") as? JsonPrimitive)?.content
+                            ?.let { name -> ErrorCode.entries.firstOrNull { it.name == name } }
+                            ?.takeIf { it.httpStatus == response.status }
+                            ?: fail(deviceId, PairingFailure.UNEXPECTED_RESPONSE)
+                        fail(deviceId, PairingFailure.REJECTED, code)
+                    }
+                    else -> fail(deviceId, PairingFailure.UNEXPECTED_RESPONSE)
                 }
-                status == "rejected" -> {
-                    val code = (body?.get("code") as? JsonPrimitive)?.content
-                        ?.let { name -> ErrorCode.entries.firstOrNull { it.name == name } }
-                        ?.takeIf { it.httpStatus == response.status }
-                        ?: fail(deviceId, PairingFailure.UNEXPECTED_RESPONSE)
-                    fail(deviceId, PairingFailure.REJECTED, code)
-                }
-                else -> fail(deviceId, PairingFailure.UNEXPECTED_RESPONSE)
             }
+        } finally {
+            connection?.let { runCatching { it.close() } }
         }
     }
 
@@ -148,9 +174,11 @@ class PairingClient(
      * fingerprint replaces nothing and keeps the aliases.
      */
     suspend fun checkAccess(device: PairedDevice): Boolean {
-        val credential = store.get(credentialAlias(device.deviceId))?.decodeToString() ?: return false
+        // Trust comes only from SecretStore, never from the fingerprint carried by the argument (D15).
+        val pinned = loadPaired(device.deviceId) ?: return false
+        val credential = store.get(credentialAlias(pinned.deviceId))?.decodeToString() ?: return false
         val connection = try {
-            transport.open(device.host, device.port) { it == device.certificateFingerprint }
+            transport.open(pinned.host, pinned.port) { it == pinned.certificateFingerprint }
         } catch (_: TlsHandshakeException) {
             log.log("access check failed device_id=${device.deviceId} failure=${PairingFailure.IDENTITY_MISMATCH}")
             return false
@@ -167,7 +195,7 @@ class PairingClient(
         } else {
             unauthenticatedInARow.remove(device.deviceId)
             deleteAliases(device.deviceId)
-            log.log("pairing revoked device_id=${device.deviceId} client_id=${device.clientId}")
+            log.log("pairing revoked device_id=${pinned.deviceId} client_id=${pinned.clientId}")
         }
         return false
     }
