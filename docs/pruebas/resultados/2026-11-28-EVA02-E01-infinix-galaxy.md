@@ -1,6 +1,6 @@
 # Registro de prueba
 
-- ID de prueba / tarea: EVA_02, ficha E01 (instalación y permisos) en los dos Android, con la misma APK. #29; completa lo pendiente del registro del Galaxy (PR #49).
+- ID de prueba / tarea: EVA_02, ficha E01 (instalación y permisos) en los dos Android, con la misma APK. #29. Avanza lo pendiente del registro del Galaxy (PR #49): misma APK de un commit conocido. La comprobación del SHA-256 instalado sigue pendiente.
 - Fecha, hora y responsable: 28-11-2026, junta del equipo. Walther compiló la APK e instaló en el INFINIX; Winderson instaló en el Galaxy.
 - Revisor: pendiente.
 - Commit o revisión exacta: `main` en `18ed965` (`18ed9651100ddbd029e4f63d3b46983238665536`).
@@ -18,7 +18,7 @@
   - **En los dos teléfonos:** advertencia de «app no segura» al instalar. Es lo esperable en una APK de depuración que no viene de una tienda.
   - Ningún permiso pedido.
   - La app abre «Pet IoT» con «Device connection is not available yet.», según la captura de Walther. El equipo informó el mismo resultado en el Galaxy.
-- Estado: **PASÓ EN HARDWARE** (instalación y apertura, solo Android).
+- Estado: **PASÓ EN HARDWARE** (instalación y apertura, solo Android). En el INFINIX hay observación directa y captura. En el Galaxy el resultado lo informó el equipo, sin captura de esta jornada.
 - Evidencia: captura de la pantalla de bienvenida en el chat del equipo, sin subir. Su barra de estado muestra datos personales; si se sube, recortar a la ventana de la app.
 - Defecto asociado o ajuste acordado:
   - No se comprobó por ADB que el SHA-256 de `base.apk` en cada teléfono coincidiera con el del archivo: ADB no reconoció el INFINIX y la APK se instaló a mano. La correspondencia entre el commit y lo instalado depende de que se instalara el mismo archivo enviado.
