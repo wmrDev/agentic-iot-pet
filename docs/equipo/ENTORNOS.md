@@ -32,7 +32,7 @@ T00 completará esta tabla con versiones exactas probadas y comandos observados,
 | JDK y Android Studio | Microsoft OpenJDK 17.0.20.1 y Android Studio instalado en Windows |
 | Gradle Wrapper, plugins Android y Kotlin | Gradle 8.13, AGP 8.11.1, Kotlin 2.2.21 |
 | Compose Multiplatform | Compose 1.9.3 y Material 3 1.9.0 |
-| Android minSdk / compileSdk / targetSdk | 24 / 36 / 36. La instalación en teléfonos reales se verifica por separado. |
+| Android minSdk / compileSdk / targetSdk | 26 / 36 / 36 (minSdk 26 por D16). La instalación en teléfonos reales se verifica por separado. |
 | ESP-IDF y toolchain | Windows (27-11, Walther): ESP-IDF 5.5.6, Xtensa GCC 14.2.0, Python 3.11.2, CMake 3.30.2 y Ninja 1.12.1. Linux (25-11, CachyOS): ESP-IDF v5.5.6, Xtensa GCC 14.2.0, Python 3.14.10, CMake 4.5.1, Ninja 1.13.2, esptool 4.14.0. [Evidencia](../pruebas/resultados/2026-11-25-T00-prueba-usb.md)<br>Parcial (26-11, Windows 11 de Maximiliano): ESP-IDF v5.5.6, Xtensa GCC 14.2.0 (`esp-14.2.0_20260121`), Python 3.11.9 del entorno virtual de ESP-IDF, CMake 3.30.2, Ninja 1.12.1, esptool 4.14.0; compilan `firmware/`, `firmware/test/` y `firmware/diagnostics/h01/` sin avisos. Sin flashear ni ejecutar en la placa. [Evidencia en #35](https://github.com/wmrDev/agentic-iot-pet/pull/35) y [#36](https://github.com/wmrDev/agentic-iot-pet/pull/36) |
 | Room, SQLite y KSP | A fijar en T05 con prueba Android/Windows |
 | Sistema Windows de referencia | Windows 25H2, build 26200.9974 (equipo de Walther) |

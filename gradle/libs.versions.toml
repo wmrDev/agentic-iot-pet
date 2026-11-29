@@ -7,7 +7,7 @@ activity = "1.10.1"
 coroutines = "1.8.1"
 serialization = "1.7.3"
 android-compileSdk = "36"
-android-minSdk = "24"
+android-minSdk = "26"
 android-targetSdk = "36"
 
 [libraries]
