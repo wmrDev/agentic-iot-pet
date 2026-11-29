@@ -1,6 +1,7 @@
 package pet.auth
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import pet.control.MonotonicClock
 import kotlin.io.encoding.Base64
+import kotlin.time.TimeSource
 
 internal const val SALT_BYTES = 16
 internal const val VERIFIER_BYTES = 32
@@ -80,7 +82,8 @@ class LocalLogin(
         }
         val salt = secureRandomBytes(SALT_BYTES)
         val verifier = derive(password, salt, iterations)
-        store.write(StoredCredential(name, salt, verifier, iterations))
+        val record = StoredCredential(name, salt, verifier, iterations)
+        withContext(Dispatchers.IO) { store.write(record) }
         resetFailures()
         mutableSession.value = LocalSession(name)
         RegisterResult.Success
@@ -116,7 +119,8 @@ class LocalLogin(
         lockedUntilMs = null
     }
 
-    private fun readValid(): StoredCredential? = store.read()?.takeIf { it.isValid() }
+    private suspend fun readValid(): StoredCredential? =
+        withContext(Dispatchers.IO) { store.read() }?.takeIf { it.isValid() }
 
     private suspend fun derive(password: CharArray, salt: ByteArray, rounds: Int): ByteArray =
         withContext(Dispatchers.Default) { pbkdf2HmacSha256(password, salt, rounds, VERIFIER_BYTES) }
@@ -129,6 +133,15 @@ class LocalLogin(
         const val DEFAULT_ITERATIONS = 600_000
         const val MAX_FAILED_ATTEMPTS = 5
         const val LOCKOUT_MS = 30_000L
+
+        /**
+         * Creates the login with a monotonic clock. Keep one instance per process (not per screen), so the
+         * session and the failure counter survive UI recreation such as an Android rotation.
+         */
+        fun withMonotonicClock(store: CredentialStore): LocalLogin {
+            val start = TimeSource.Monotonic.markNow()
+            return LocalLogin(store, MonotonicClock { start.elapsedNow().inWholeMilliseconds })
+        }
     }
 }
 

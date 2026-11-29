@@ -29,19 +29,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import pet.auth.CredentialStore
 import pet.auth.LocalLogin
 import pet.auth.LoginResult
 import pet.auth.RegisterResult
-import pet.control.MonotonicClock
-import kotlin.time.TimeSource
 
 @Composable
-fun PetApp(credentialStore: CredentialStore) {
-    val login = remember(credentialStore) {
-        val start = TimeSource.Monotonic.markNow()
-        LocalLogin(credentialStore, MonotonicClock { start.elapsedNow().inWholeMilliseconds })
-    }
+fun PetApp(login: LocalLogin) {
     val session by login.session.collectAsState()
 
     MaterialTheme {
