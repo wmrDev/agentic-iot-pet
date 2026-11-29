@@ -128,10 +128,13 @@ class PairingDevice(
         if (request.method == "POST" && request.path == "/v1/pair") pair(request, now) else authenticated(request, now)
     }
 
-    /** Reports a touch on the sensor. Only a press that started after the reservation counts, at its release. */
+    /**
+     * Reports a touch on the sensor. Only a press that started after the reservation counts, at its release: a
+     * release inside the window confirms even if the touch is reported after the window ended, so it is evaluated
+     * before closing expired windows. A window that another event already closed stays closed.
+     */
     suspend fun touch(pressedAtMs: Long, releasedAtMs: Long): Unit = mutex.withLock {
         val now = clock.nowMs()
-        expire(now)
         fun valid(reservedAt: Long) =
             pressedAtMs > reservedAt && releasedAtMs >= pressedAtMs && releasedAtMs < reservedAt + CONFIRMATION_MS
         val current = offer
@@ -144,6 +147,7 @@ class PairingDevice(
             val response = revokeNow(revoke.requestId, revoke.target)
             histories[revoke.requester]?.store(revoke.requestId, Cached(revoke.body, response))
         }
+        expire(now)
     }
 
     /** Reports that the board lost its network: `host` becomes null until the next `wifi.set`. */

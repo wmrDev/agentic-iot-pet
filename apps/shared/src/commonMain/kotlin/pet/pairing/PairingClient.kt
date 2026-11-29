@@ -1,6 +1,7 @@
 package pet.pairing
 
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -102,19 +103,25 @@ class PairingClient(
         val deviceId = offer.deviceId
         val firstSentAt = clock.nowMs()
         var connection: TlsConnection? = null
+        val requestId = requestIdOf(request.body)
         suspend fun waitOrGiveUp() {
-            if (clock.nowMs() - firstSentAt + RETRY_MS > RETRY_CAP_MS) fail(deviceId, PairingFailure.UNCONFIRMED)
+            if (clock.nowMs() + RETRY_MS >= firstSentAt + RETRY_CAP_MS) fail(deviceId, PairingFailure.UNCONFIRMED)
             delay(RETRY_MS)
         }
         try {
             while (true) {
                 val response = try {
-                    val open = connection
-                        ?: transport.open(offer.host, offer.port) { it == offer.certificateFingerprint }
-                            .also { connection = it }
-                    open.send(request)
+                    // The cap also bounds a request in flight: no final answer by then means unconfirmed (D15).
+                    withTimeoutOrNull(firstSentAt + RETRY_CAP_MS - clock.nowMs()) {
+                        val open = connection
+                            ?: transport.open(offer.host, offer.port) { it == offer.certificateFingerprint }
+                                .also { connection = it }
+                        open.send(request)
+                    } ?: fail(deviceId, PairingFailure.UNCONFIRMED)
                 } catch (_: TlsHandshakeException) {
                     fail(deviceId, PairingFailure.IDENTITY_MISMATCH)
+                } catch (e: PairingException) {
+                    throw e
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -130,6 +137,11 @@ class PairingClient(
                 }
                 val body = parse(response.body)
                 val status = (body?.get("status") as? JsonPrimitive)?.takeIf { it.isString }?.content
+                // At most 4 096 bytes, and only the uniform 401 omits the request_id echo (D15).
+                val echoed = response.status == 401 || (body?.let { requestIdOf(it) } == requestId)
+                if (response.body.encodeToByteArray().size > MAX_REPLY_BYTES || !echoed) {
+                    fail(deviceId, PairingFailure.UNEXPECTED_RESPONSE)
+                }
                 when {
                     response.status == 200 && status == "applied" -> return body?.get("pairing") as? JsonObject
                     // After the first 202 the device decides; the local deadline no longer applies (D15).
@@ -229,6 +241,8 @@ class PairingClient(
             put("client_kind", device.clientKind.wireName)
         }.toString()
         try {
+            // A new pairing for this device_id starts after deleting both aliases; the fingerprint is never replaced.
+            deleteAliases(device.deviceId)
             store.put(pinAlias(device.deviceId), pin.encodeToByteArray())
             store.put(credentialAlias(device.deviceId), credential.encodeToByteArray())
         } catch (_: Exception) {
@@ -257,6 +271,11 @@ class PairingClient(
         store.delete(credentialAlias(deviceId))
     }
 
+    private fun requestIdOf(body: String): String? = parse(body)?.let(::requestIdOf)
+
+    private fun requestIdOf(body: JsonObject): String? =
+        (body["request_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
     private fun parse(body: String): JsonObject? = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
 
     private fun fail(deviceId: String, failure: PairingFailure, code: ErrorCode? = null): Nothing {
@@ -266,6 +285,7 @@ class PairingClient(
 
     private companion object {
         const val MAX_OFFER_BYTES = 512
+        const val MAX_REPLY_BYTES = 4_096
         const val MAX_OFFER_TTL_MS = 60_000
         const val RETRY_MS = 1_000L
         const val RETRY_CAP_MS = 20_000L

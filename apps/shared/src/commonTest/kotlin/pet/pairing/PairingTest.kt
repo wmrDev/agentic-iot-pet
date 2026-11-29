@@ -2,6 +2,7 @@ package pet.pairing
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -26,6 +27,7 @@ import pet.security.assertSecretStoreContract
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -749,6 +751,103 @@ class PairingTest {
         }
     }
 
+    // ESTUDIO_Y_EVENTOS.md: the release instant decides, even if the touch is reported after the window ended.
+    @Test
+    fun lateTouchReportIsDecidedByRelease_T02_10() = runTest {
+        Bench(this).run {
+            val reservedAt = now
+            firstOffer()
+            val body = pairBody(SECRET_1)
+            assertPending(post("/v1/pair", body))
+            delay(15_350)
+            device.touch(reservedAt + 14_000, reservedAt + 14_999)
+            assertEquals(200, post("/v1/pair", body).status, "released inside the window")
+            assertEquals(1, device.snapshot().clientIds.size)
+        }
+        Bench(this).run {
+            val reservedAt = now
+            firstOffer()
+            val body = pairBody(SECRET_1)
+            assertPending(post("/v1/pair", body))
+            delay(15_350)
+            device.touch(reservedAt + 14_000, reservedAt + 15_000)
+            assertRejected(post("/v1/pair", body), 409, ErrorCode.CONFIRMATION_EXPIRED, "released at the window end")
+            assertTrue(device.snapshot().clientIds.isEmpty())
+        }
+    }
+
+    // D15: the 20 000 ms cap also bounds a request in flight.
+    @Test
+    fun hungRequestStopsAtRetryCap_T02_30() = runTest {
+        Bench(this).run {
+            val a = client(handler = { awaitCancellation() })
+            val error = failure { a.client.pair(a.client.decodeOffer(offerJson())) }
+            assertEquals(PairingFailure.UNCONFIRMED, error.failure)
+            assertTrue(now - a.transport.sentAt.first() <= 20_000, "gives up at the cap")
+            assertTrue(a.store.puts.isEmpty())
+        }
+    }
+
+    // A reply larger than 4 096 bytes or for another request_id is not trusted.
+    @Test
+    fun foreignOrOversizedReplyIsUnexpected_T02_30() = runTest {
+        Bench(this).run {
+            val replies = listOf<(WireRequest) -> WireResponse>(
+                { WireResponse(202, pendingReply(it).body.replace(requestIdOf(it.body)!!, CLIENT_X)) },
+                { WireResponse(202, pendingReply(it).body.replaceFirst("{", "{\"pad\":\"" + "x".repeat(4_096) + "\",")) },
+            )
+            for (reply in replies) {
+                val a = client(handler = { reply(it) })
+                val error = failure { a.client.pair(a.client.decodeOffer(offerJson())) }
+                assertEquals(PairingFailure.UNEXPECTED_RESPONSE, error.failure)
+                assertEquals(1, a.transport.sentAt.size, "no repetition")
+                assertTrue(a.store.puts.isEmpty())
+            }
+        }
+    }
+
+    // Pairing again with the same pinned key: both aliases are deleted before the new ones are written.
+    @Test
+    fun repairingDeletesBothAliasesFirst_T02_13() = runTest {
+        Bench(this).run {
+            val a = pairFirst()
+            val again = client(store = a.client.store)
+            val paired = pairWithTouch(again, again.client.decodeOffer(requestOffer(a, "android")))
+            assertNotEquals(a.device.clientId, paired.clientId)
+            assertEquals(
+                listOf("delete:$PIN_ALIAS", "delete:$CREDENTIAL_ALIAS", "put:$PIN_ALIAS", "put:$CREDENTIAL_ALIAS"),
+                a.client.store.ops.takeLast(4),
+            )
+            val pin = Json.parseToJsonElement(a.client.store.values.getValue(PIN_ALIAS).decodeToString()).jsonObject
+            assertEquals(paired.clientId, pin.text("client_id"))
+            assertNoSecretsLogged()
+        }
+    }
+
+    // Without a network the board is unreachable: a request for an offer has no effect (sequence, offer, cache).
+    @Test
+    fun offerRequestWithoutNetworkHasNoEffect_T02_28() = runTest {
+        Bench(this).run {
+            val a = pairFirst()
+            val body = buildJsonObject {
+                put("version", 1)
+                put("request_id", nextRequestId())
+                put("client_id", a.device.clientId)
+                put("boot_id", BOOT)
+                put("sequence", 1)
+                put("client_kind", "windows")
+            }.toString()
+            device.networkLost()
+            assertFailsWith<IllegalStateException> { post("/v1/pair/offers", body, a.credential) }
+            assertEquals(OfferState.CONSUMED, device.snapshot().offerState, "no offer was issued")
+            usb("wifi.set") { put("ssid", WIFI_SSID); put("password", WIFI_PASSWORD) }
+            val reply = post("/v1/pair/offers", body, a.credential)
+            assertEquals(200, reply.status, "the sequence was not consumed")
+            assertEquals("applied", reply.text("status"))
+            assertNoSecretsLogged()
+        }
+    }
+
     @Test
     fun storageFailureConsumesOffer_T02_31() = runTest {
         Bench(this, storage = RegistryStorage { false }).run {
@@ -859,9 +958,11 @@ private suspend fun outcome(block: suspend () -> PairedDevice): Any =
 private class RecordingSecretStore(private val failOn: String? = null) : SecretStore {
     val values = mutableMapOf<String, ByteArray>()
     val puts = mutableListOf<String>()
+    val ops = mutableListOf<String>()
 
     override fun put(alias: String, value: ByteArray) {
         puts += alias
+        ops += "put:$alias"
         if (alias == failOn) throw IllegalStateException("simulated store failure")
         values[alias] = value.copyOf()
     }
@@ -869,6 +970,7 @@ private class RecordingSecretStore(private val failOn: String? = null) : SecretS
     override fun get(alias: String): ByteArray? = values[alias]?.copyOf()
 
     override fun delete(alias: String) {
+        ops += "delete:$alias"
         values.remove(alias)
     }
 
