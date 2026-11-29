@@ -8,7 +8,8 @@ import kotlin.test.assertTrue
 class Sha256Test {
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
-    // FIPS 180-4 / NIST CSHA examples: empty input, one block, two blocks and a padding boundary of 55/56/64 bytes.
+    // NIST examples (empty, "abc", the 448-bit message and one million "a") plus the padding boundaries of 55 and
+    // 64 bytes; every digest was cross-checked with Python's hashlib.
     @Test
     fun matchesPublishedVectors() {
         assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", hex(sha256(ByteArray(0))))
