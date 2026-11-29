@@ -272,17 +272,19 @@ class PairingTest {
         }
         // A press released at reserved_at_ms + 15 000 does not complete it.
         Bench(this).run {
+            // The first case already advanced the shared virtual clock: times are relative to this reservation.
+            val reservedAt = now
             firstOffer()
             val body = pairBody(SECRET_1)
             assertPending(post("/v1/pair", body))
             delay(15_000)
-            device.touch(14_000, 15_000)
+            device.touch(reservedAt + 14_000, reservedAt + 15_000)
             assertRejected(post("/v1/pair", body), 409, ErrorCode.CONFIRMATION_EXPIRED)
             val snapshot = device.snapshot()
             assertTrue(snapshot.clientIds.isEmpty())
             assertEquals(OfferState.CONSUMED, snapshot.offerState)
-            // The rejection is retained from the window expiry (final_at_ms = 15 000) for 30 000 ms (D15).
-            delay(44_999 - now)
+            // The rejection is retained from the window expiry (final_at_ms = reservedAt + 15 000) for 30 000 ms (D15).
+            delay(reservedAt + 44_999 - now)
             assertRejected(post("/v1/pair", body), 409, ErrorCode.CONFIRMATION_EXPIRED)
             delay(1)
             assertRejected(post("/v1/pair", body), 409, ErrorCode.OFFER_CONSUMED)

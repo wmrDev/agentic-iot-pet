@@ -14,8 +14,6 @@ object ProtocolCodec {
     private val commandFields = headerFields + setOf("lease_epoch", "action", "params")
     private val leaseFields = headerFields + "lease_epoch"
     private val expressionFields = setOf("expression", "duration_ms")
-    private val integerToken = Regex("0|[1-9][0-9]*")
-    private val keyTokens = Regex(""""(?:[^"\\]|\\.)*"|[{}:]""")
 
     fun decodeCommand(json: String): Command {
         val body = readObject(json, commandFields)
@@ -61,36 +59,8 @@ object ProtocolCodec {
         put("uptime_ms", state.uptimeMs)
     }
 
-    private fun readObject(json: String, fields: Set<String>): JsonObject {
-        if (json.length > MAX_REQUEST_BYTES || json.encodeToByteArray().size > MAX_REQUEST_BYTES) {
-            throw ProtocolException(ErrorCode.MESSAGE_TOO_LARGE)
-        }
-        try {
-            val body = (Json.parseToJsonElement(json) as? JsonObject)?.takeIf { it.keys == fields } ?: invalid()
-            rejectDuplicateKeys(json)
-            return body
-        } catch (_: SerializationException) {
-            invalid()
-        }
-    }
-
-    private fun rejectDuplicateKeys(json: String) {
-        // JsonObject retains only the last value for a repeated key.
-        val scopes = ArrayDeque<MutableSet<String>>()
-        var previous = ""
-        for (token in keyTokens.findAll(json).map { it.value }) {
-            when (token) {
-                "{" -> scopes.addLast(mutableSetOf())
-                "}" -> scopes.removeLastOrNull() ?: invalid()
-                ":" -> {
-                    if (!previous.startsWith('"')) invalid()
-                    val key = Json.decodeFromString<String>(previous)
-                    if (scopes.lastOrNull()?.add(key) != true) invalid()
-                }
-            }
-            previous = token
-        }
-    }
+    private fun readObject(json: String, fields: Set<String>): JsonObject =
+        readStrictObject(json, fields, MAX_REQUEST_BYTES)
 
     private fun JsonObject.header() = RequestHeader(
         requestId = string("request_id"),
@@ -99,13 +69,53 @@ object ProtocolCodec {
         sequence = integer("sequence"),
         version = integer("version"),
     )
-
-    private fun JsonObject.string(key: String): String =
-        (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: invalid()
-
-    private fun JsonObject.integer(key: String): Int =
-        (this[key] as? JsonPrimitive)?.takeIf { !it.isString && integerToken.matches(it.content) }
-            ?.content?.toIntOrNull() ?: invalid()
-
-    private fun invalid(): Nothing = throw ProtocolException(ErrorCode.INVALID_MESSAGE)
 }
+
+private val integerToken = Regex("0|[1-9][0-9]*")
+private val keyTokens = Regex(""""(?:[^"\\]|\\.)*"|[{}:]""")
+
+/**
+ * Strict parsing shared by the v1 contract and contracts/EMPAREJAMIENTO.md: size limit in UTF-8 bytes, a JSON object
+ * with exactly [fields] and no repeated key. Throws [ProtocolException].
+ */
+internal fun readStrictObject(json: String, fields: Set<String>, maxBytes: Int): JsonObject {
+    if (json.length > maxBytes || json.encodeToByteArray().size > maxBytes) {
+        throw ProtocolException(ErrorCode.MESSAGE_TOO_LARGE)
+    }
+    try {
+        val body = (Json.parseToJsonElement(json) as? JsonObject)?.takeIf { it.keys == fields } ?: invalid()
+        rejectDuplicateKeys(json)
+        return body
+    } catch (_: SerializationException) {
+        invalid()
+    }
+}
+
+private fun rejectDuplicateKeys(json: String) {
+    // JsonObject retains only the last value for a repeated key.
+    val scopes = ArrayDeque<MutableSet<String>>()
+    var previous = ""
+    for (token in keyTokens.findAll(json).map { it.value }) {
+        when (token) {
+            "{" -> scopes.addLast(mutableSetOf())
+            "}" -> scopes.removeLastOrNull() ?: invalid()
+            ":" -> {
+                if (!previous.startsWith('"')) invalid()
+                val key = Json.decodeFromString<String>(previous)
+                if (scopes.lastOrNull()?.add(key) != true) invalid()
+            }
+        }
+        previous = token
+    }
+}
+
+/** A JSON string value; anything else is `INVALID_MESSAGE`. */
+internal fun JsonObject.string(key: String): String =
+    (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: invalid()
+
+/** A non-negative JSON integer in canonical form (no sign, fraction or leading zero) that fits in an Int. */
+internal fun JsonObject.integer(key: String): Int =
+    (this[key] as? JsonPrimitive)?.takeIf { !it.isString && integerToken.matches(it.content) }
+        ?.content?.toIntOrNull() ?: invalid()
+
+internal fun invalid(): Nothing = throw ProtocolException(ErrorCode.INVALID_MESSAGE)

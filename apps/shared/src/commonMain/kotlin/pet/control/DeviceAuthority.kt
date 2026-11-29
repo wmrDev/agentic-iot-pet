@@ -63,6 +63,15 @@ class DeviceAuthority(private val clock: MonotonicClock, private val bootId: Str
         reply
     }
 
+    /**
+     * Revocation effects of contracts/EMPAREJAMIENTO.md: a lease held by [clientId] ends like a release (the epoch
+     * is kept until the next acquisition) and its reply cache and sequence are discarded.
+     */
+    suspend fun revoke(clientId: String): Unit = mutex.withLock {
+        if (lease?.ownerClientId == clientId) lease = null
+        clients.remove(clientId)
+    }
+
     suspend fun snapshot(): DeviceState = mutex.withLock {
         stateAt(clock.nowMs() - startedAt)
     }
