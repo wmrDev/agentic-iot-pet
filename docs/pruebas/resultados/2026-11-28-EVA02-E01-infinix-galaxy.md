@@ -1,0 +1,26 @@
+# Registro de prueba
+
+- ID de prueba / tarea: EVA_02, ficha E01 (instalación y permisos) en los dos Android, con la misma APK. #29. Avanza lo pendiente del registro del Galaxy (PR #49): misma APK de un commit conocido. La comprobación del SHA-256 instalado sigue pendiente.
+- Fecha, hora y responsable: 28-11-2026, junta del equipo. Walther compiló la APK e instaló en el INFINIX; Winderson instaló en el Galaxy.
+- Revisor: pendiente.
+- Commit o revisión exacta: `main` en `18ed965` (`18ed9651100ddbd029e4f63d3b46983238665536`).
+- Entorno: físico, solo Android (sin placa).
+- Hardware, sistema operativo y versiones:
+  - Compilación: PC de Walther, Windows 11, Gradle 8.13. Ejecución de `.\gradlew.bat :androidApp:assembleDebug`.
+  - **APK:** `androidApp-debug.apk`, 10 428 305 bytes, SHA-256 `c1929310157111d0ac45d94f78df42892afa411ad33d3e22c0753976894c4936`. Es una compilación de depuración firmada con la clave del PC de Walther.
+  - Teléfonos:
+    - INFINIX ZERO 30 5G, Android 14 (datos del [registro T00](2026-11-26-T00-base-aplicaciones.md));
+    - Samsung Galaxy S24 Ultra, Android 16, API 36, `arm64-v8a` (datos del [registro del 26-11](2026-11-26-E01-galaxy.md)).
+- Condiciones iniciales, red, alimentación y permisos: los dos teléfonos tenían una versión anterior de Pet IoT. Se desinstaló antes de instalar la nueva, porque la del Galaxy estaba firmada con otra clave. La APK se envió como archivo y la instaló cada persona a mano.
+- Comando o procedimiento reproducible: compilar en `18ed965`, calcular el SHA-256, instalar el mismo archivo en los dos teléfonos y abrir la app.
+- Resultado esperado: instalación correcta, app que abre la pantalla de bienvenida, sin permisos pedidos.
+- Resultado observado:
+  - **En los dos teléfonos:** advertencia de «app no segura» al instalar. Es lo esperable en una APK de depuración que no viene de una tienda.
+  - Ningún permiso pedido.
+  - La app abre «Pet IoT» con «Device connection is not available yet.», según la captura de Walther. El equipo informó el mismo resultado en el Galaxy.
+- Estado: **PASÓ EN HARDWARE** (instalación y apertura, solo Android). En el INFINIX hay observación directa y captura. En el Galaxy el resultado lo informó el equipo, sin captura de esta jornada.
+- Evidencia: captura de la pantalla de bienvenida en el chat del equipo, sin subir. Su barra de estado muestra datos personales; si se sube, recortar a la ventana de la app.
+- Defecto asociado o ajuste acordado:
+  - No se comprobó por ADB que el SHA-256 de `base.apk` en cada teléfono coincidiera con el del archivo: ADB no reconoció el INFINIX y la APK se instaló a mano. La correspondencia entre el commit y lo instalado depende de que se instalara el mismo archivo enviado.
+  - La captura usada fue de un solo teléfono.
+- Qué no demuestra esta prueba: conexión con la placa, permisos de red o de cámara (la app aún no los pide), la desinstalación y reinstalación (paso 5 de E01) ni el comportamiento en segundo plano.
