@@ -57,27 +57,31 @@ Se entrega un enlace a un repositorio público que compile, con un README que te
 
 | Concepto de la pauta | Equivalente en el Pet |
 |---|---|
-| Sensor | INMP441: nivel relativo de ruido (`rms`/`peak`, de 0 a 1), procesado en la placa, sin guardar ni enviar audio |
+| Sensor | INMP441: nivel relativo de ruido, procesado en la placa, sin guardar ni enviar audio. En el contrato es `sound_level` (de 0 a 1, no dB; [ESTUDIO_Y_EVENTOS](../../contracts/ESTUDIO_Y_EVENTOS.md)). El firmware de banco informa `rms` y `peak` |
 | Actuador | Aviso: LED, sonido por el MAX98357A y expresión en la OLED |
 | Umbral y modo automático | Umbral de ruido y reacción autónoma con sesión de estudio (T04) |
 | Segundo microcontrolador de la EVA1 | App Android (y Windows) |
-| «Comunicación serial» | Wi-Fi local con HTTPS y JSON: `GET /v1/state` es la lectura y las rutas de control son los comandos. El USB serie se usa solo para el aprovisionamiento y el banco |
+| «Comunicación serial» | Wi-Fi local con HTTPS y JSON. Las lecturas son el estado (`GET /v1/state`) y la telemetría (`GET /v1/telemetry/samples`, con `sound_level`); los comandos son las rutas de control y de órdenes. El USB serie se usa solo para el aprovisionamiento y el banco |
 | Checksum | Integridad de TLS más análisis estricto del JSON (tamaños, campos y duplicados) |
 | Comando firmado y contador anti-repetición | Credencial por cliente sobre TLS con huella fijada, más época, secuencia e idempotencia por `request_id` (T01) |
 | Rechazos 401 y 409 | `UNAUTHENTICATED` (401) y `STALE_SEQUENCE` / `STALE_EPOCH` (409) |
 | Confirmación del comando | Respuesta `applied` / `rejected` y, en cambios protegidos, toque en el TTP223 dentro de 15 s |
 | Login con SQLite | Login local con verificador PBKDF2 (diseño, sección 8) e historial en Room |
 | Dos dispositivos (dos emuladores en Hertzbench) | INFINIX ZERO 30 (Android 14) y Galaxy S24 Ultra (Android 16), físicos |
+| Login: SQLite, Firebase o API (a justificar) | Login local sin nube, porque el Pet debe funcionar sin Internet y no se agregan servicios propios. Así lo pide el diseño |
+| Evidencia de Hertzbench (`.ino`, `eva2.yaml`, `RESULT: PASS`) | Firmware ESP-IDF en `firmware/`, simulador y tests en CI (`.github/workflows/build.yml`), más registros de placa real en `docs/pruebas/resultados/` |
+| Contingencia: la app muestra «Reconectando» y reintenta | La placa sigue en modo automático. La app indica que no hay conexión y reintenta con espera creciente (T06 #11, #28) |
 | Escenario emulado | Simulador del proyecto y tests compartidos, más la placa real |
+| Trabajo en dupla | Terna aprobada por el profesor (26-11) |
 
 ## Matriz de evidencia
 
 Los números siguen la rúbrica de 29 indicadores y 60 puntos. Revisión de referencia: `main` en `f8dfdea` (PR #55), 28 de noviembre de 2026, tras la junta. «Disponible» incluye solo lo que existe hoy en `main`, en un PR fusionado o en un issue. Tipos: **compilación**, **simulación**, **banco** (componente físico aislado), **integrada** (Android real con la placa real) y **documento** (diseño, contrato o código sin ejecutar). La instalación de la APK en el INFINIX se marca **física, solo Android**, porque no usa la placa.
 
-**Resumen.** 25 indicadores tienen alguna evidencia y 4 no tienen ninguna: 7, 15, 18 y 22. De esos 25, 13 tienen una verificación ejecutada y 12 solo documento o código sin ejecutar:
+**Resumen.** 25 indicadores tienen alguna evidencia y 4 no tienen ninguna: 7, 15, 18 y 22. De esos 25, 12 tienen una verificación ejecutada y 13 solo documento o código sin ejecutar. Aquí, una compilación en CI cuenta como verificación ejecutada solo cuando la fila declara «(compilación)» como su evidencia propia:
 - **Ejecutada en hardware:** el banco (12) y la instalación en dos Android (29).
-- **Ejecutada en compilación o simulación:** 3, 6, 8, 11, 16, 17, 19, 20, 21, 24 y 28.
-- **Solo documento o código sin ejecutar:** 1, 2, 4, 5, 9, 10, 13, 14, 23, 25, 26 y 27.
+- **Ejecutada en compilación o simulación:** 3, 6, 8, 11, 16, 17, 19, 20, 21 y 28.
+- **Solo documento o código sin ejecutar:** 1, 2, 4, 5, 9, 10, 13, 14, 23, 24, 25, 26 y 27.
 
 **Ningún indicador tiene todavía una prueba integrada** (Android con la placa real).
 
@@ -98,7 +102,7 @@ Vacíos más críticos para la demo:
 | 3 | 3 | Herramientas según los estándares de Android | Android Studio con Kotlin/Compose y firmware ESP-IDF. | Versiones fijadas en [ENTORNOS.md](../equipo/ENTORNOS.md), el [catálogo](../../gradle/libs.versions.toml) y Gradle Wrapper. [CI](../../.github/workflows/build.yml) en verde en el [PR #39](https://github.com/wmrDev/agentic-iot-pet/pull/39) y reproducción desde clon limpio en [#32](https://github.com/wmrDev/agentic-iot-pet/issues/32) (compilación). | Justificación de cada herramienta en el informe (#19). |
 | 4 | 1,8 | Propuesta presentada al docente | Propuesta propia presentada al profesor. | Aprobación del 26-11 relatada por Walther, al inicio de este documento (documento). | Respaldo escrito de la aprobación (correo o acta) y retroalimentación recibida (#19). |
 | 5 | 1,8 | Conexión inalámbrica justificada (distancia, consumo, estabilidad) | Wi-Fi local para el escritorio, con Android y Windows como centros previstos. | Transporte HTTPS local en el [contrato](../../contracts/PROTOCOLO_INICIAL.md) y el [diseño](../superpowers/specs/2026-11-17-diseno-software.md) (documento). | Justificación por estabilidad y consumo con datos de [E09–E11](../pruebas/eva02/FICHAS.md) y condiciones del ensayo (#19, [#29](https://github.com/wmrDev/agentic-iot-pet/issues/29)). |
-| 6 | 3 | Mockup de la UI | Mockup de login, enlace, lecturas, historial, umbral y aviso. | Mockup navegable de conexión, estudio, chat, estado y flujo EVA_02 con datos simulados, más la cara 128×64 ([PR #48](https://github.com/wmrDev/agentic-iot-pet/pull/48), [registro](../pruebas/resultados/2026-11-27-V01-mockup.md), 20/20 escenarios en Chromium) (simulación). La cara «Normal» parpadea en la OLED real ([PR #54](https://github.com/wmrDev/agentic-iot-pet/pull/54)) (banco). | Capturas en tamaño móvil del flujo, con desconexión, espera de confirmación y cambio aplicado ([V01 #3](https://github.com/wmrDev/agentic-iot-pet/issues/3)). |
+| 6 | 3 | Mockup de la UI | Mockup de login, enlace, lecturas, historial, umbral y aviso. | Mockup navegable de conexión, estudio, chat, estado y flujo EVA_02 con datos simulados, más la cara 128×64 ([PR #48](https://github.com/wmrDev/agentic-iot-pet/pull/48), [registro](../pruebas/resultados/2026-11-27-V01-mockup.md), 20/20 escenarios en Chromium o Chrome headless) (simulación). La cara «Normal» parpadea en la OLED real ([PR #54](https://github.com/wmrDev/agentic-iot-pet/pull/54)) (banco). | Capturas en tamaño móvil del flujo, con desconexión, espera de confirmación y cambio aplicado ([V01 #3](https://github.com/wmrDev/agentic-iot-pet/issues/3)). |
 | 7 | 1,8 | UI y autenticación validadas con el docente | Revisión docente de interfaz, autenticación y equivalencias. | Ninguna todavía. | Fecha, comentarios del profesor y ajustes derivados ([#30](https://github.com/wmrDev/agentic-iot-pet/issues/30)). |
 | 8 | 1,8 | App en Android Studio con Kotlin, organizada | App Android en Kotlin con módulos del proyecto. | APK de `93529a3` generada e instalada en el INFINIX ([registro T00](../pruebas/resultados/2026-11-26-T00-base-aplicaciones.md), [PR #31](https://github.com/wmrDev/agentic-iot-pet/pull/31)); módulos `apps/shared`, `apps/androidApp` y `apps/desktopApp` (compilación; física, solo Android). | APK con las funciones de T03 y T05, identificada por commit y SHA-256 ([E01](../pruebas/eva02/FICHAS.md), #29). |
 | 9 | 1,8 | Permisos de Bluetooth/Wi-Fi | Permisos de Android acordes al flujo de conexión y emparejamiento. | [Manifest](../../apps/androidApp/src/main/AndroidManifest.xml) sin permisos declarados y con respaldo desactivado (documento). Aún no hay función de red que los requiera. | Permisos que añada T03 y su comprobación en ambos teléfonos (paso 4 de [E01](../pruebas/eva02/FICHAS.md), #6, #29). |
@@ -120,7 +124,7 @@ Vacíos más críticos para la demo:
 | 25 | 3 | Consumo de energía de sensores y móvil | Consumo de placa y teléfono en condiciones comparables. | Método e instrumentos en el [plan de consumo](../pruebas/eva02/CONSUMO.md), en estado NO EJECUTADA (documento). | Lecturas por modo en [E10 y E11](../pruebas/eva02/FICHAS.md) (#29); falta elegir el instrumento. |
 | 26 | 1,8 | Conexión según estándares ISO | Seguridad del enlace documentada frente a los controles aplicables de la pauta. | Controles descritos en el [contrato](../../contracts/PROTOCOLO_INICIAL.md) y en [AGENTS.md](../../AGENTS.md) (documento). | Rechazo cuando falla la verificación de identidad en E08d (#5) y revisión de seguridad (#16). |
 | 27 | 1,8 | Protección de datos personales | Protección de datos personales. | El nivel del INMP441 se calcula sin guardar ni transmitir muestras ([sensors.c](../../firmware/main/sensors.c), [H01_BANCO](../hardware/H01_BANCO.md)); respaldo desactivado en el manifest (documento). | Revisión de datos enviados, archivos y logs durante E07 y E08 (#16, #29). |
-| 28 | 1,8 | Plan de contingencia | Continuidad automática de la placa y recuperación de Android. | Lógica autónoma sin red del firmware de T04, compilada en CI y sin ejecutar en la placa ([PR #36](https://github.com/wmrDev/agentic-iot-pet/pull/36), [ejecución de CI](https://github.com/wmrDev/agentic-iot-pet/actions/runs/46013730537)) (compilación). | Caso «Sin red» de [T04_PLACA](../pruebas/T04_PLACA.md) (#8) y corte con alimentación en E09 (#28). |
+| 28 | 1,8 | Plan de contingencia | Continuidad automática de la placa y recuperación de Android. | Lógica autónoma sin red del firmware de T04, compilada en CI y sin ejecutar en la placa ([PR #36](https://github.com/wmrDev/agentic-iot-pet/pull/36); el job de firmware que la compila se agregó en el PR #39, [ejecución de CI](https://github.com/wmrDev/agentic-iot-pet/actions/runs/46013730537)) (compilación). | Caso «Sin red» de [T04_PLACA](../pruebas/T04_PLACA.md) (#8) y corte con alimentación en E09 (#28). |
 | 29 | 1,8 | Compatibilidad de versiones y arquitecturas | Compatibilidad en dos Android. | APK de T00 instalada y abierta en el INFINIX ZERO 30 5G con Android 14 ([captura](../pruebas/resultados/2026-11-26-T00-infinix.png)) (física, solo Android). El 28-11, la misma APK (`18ed965`, SHA-256 `c1929310…4936`) se instaló y abrió en el INFINIX (con captura) y en el Galaxy S24 Ultra con Android 16 (según lo informado por el equipo; SHA-256 instalado sin verificar) ([E01](../pruebas/resultados/2026-11-28-EVA02-E01-infinix-galaxy.md)) (física, solo Android). | [E01](../pruebas/eva02/FICHAS.md) en ambos teléfonos con la misma APK, y API y arquitectura en [DISPOSITIVOS](../pruebas/eva02/DISPOSITIVOS.md) (#29). |
 
 ## Paquete de entrega
