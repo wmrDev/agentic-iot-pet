@@ -47,7 +47,7 @@
 
 ## Riesgos y pendientes
 
-- **minSdk 24 frente a API 26:** Android incluye `PBKDF2WithHmacSHA256` desde la API 26. En Android 7.x la app mostraría «Local sign-in failed». Los teléfonos del equipo usan Android 14. Queda para decisión del equipo subir minSdk a 26.
+- **minSdk:** Android incluye `PBKDF2WithHmacSHA256` desde la API 26. Con D16 (28-11-2026) minSdk sube de 24 a 26, así que ya no hay versiones soportadas sin esa función.
 - **El bloqueo vive en memoria:** tras la revisión D10 hay un solo `LocalLogin` por proceso (`LocalAccess` en Android, `main` en Windows), así que rotar la pantalla ya no reinicia el contador ni cierra la sesión. Aun así, matar el proceso sí lo reinicia. Quien tiene acceso al archivo puede intentar fuerza bruta fuera de la app; lo único que lo frena es el costo de PBKDF2. Guardar el contador queda pendiente.
 - **Dos procesos a la vez en Windows:** si dos instancias crean el usuario al mismo tiempo en el primer arranque, gana la última escritura. En Windows `ATOMIC_MOVE` reemplaza el destino de todos modos, así que quitar `REPLACE_EXISTING` no lo evita. Hace falta un bloqueo de archivo si llega a importar.
 - **La contraseña queda en memoria:** los campos de Compose guardan la contraseña como `String` inmutable. `fill` solo borra la copia en `CharArray`.
