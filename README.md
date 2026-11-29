@@ -2,7 +2,7 @@
 
 Asistente físico de escritorio con una cara en pantalla OLED, contacto táctil, medición de intensidad de ruido, sonidos breves y acompañamiento de estudio. Una ESP32-S3 es el cuerpo y funciona sola; una app Android (o Windows) la consulta y la controla por Wi-Fi local.
 
-Este README es la entrega de la **Evaluación 13 (EVA2) de Aplicaciones Móviles para IoT** (Aplicación Android + Hardware Microcontrolador). El profesor aprobó adaptar la pauta con equivalencias funcionales; la correspondencia indicador por indicador está en [docs/entrega/EVA2.md](docs/entrega/EVA2.md). Repositorio: https://github.com/wmrDev/agentic-iot-pet
+Este README es la entrega de la **Evaluación 13 (EVA2) de Aplicaciones Móviles para IoT** (Aplicación Android + Hardware Microcontrolador). Según lo relatado por Walther el 26-11, el profesor aprobó adaptar la pauta con equivalencias funcionales (aún sin respaldo escrito); la correspondencia indicador por indicador está en [docs/entrega/EVA2.md](docs/entrega/EVA2.md). Entrega objetivo del proyecto: 16 de diciembre de 2026. Repositorio: https://github.com/wmrDev/agentic-iot-pet
 
 > **Lectura honesta del estado (28-11-2026).** Lo que existe y se ha ejecutado: el contrato JSON con su lógica de autoridad (simulación en Kotlin), la APK de bienvenida instalada en dos teléfonos y cuatro estaciones de banco con la placa. **Todavía no existe el enlace Android–ESP32-S3**: no hay servidor HTTPS en el firmware, ni login, ni cliente de red en la app. Por eso ninguna prueba integrada se ha ejecutado. Las secciones 4 y 5 distinguen lo implementado, lo especificado y lo pendiente; ningún resultado simulado se presenta como prueba en hardware.
 
@@ -150,7 +150,7 @@ Leyenda: **IMPLEMENTADO** = hay código en el repositorio, con la prueba que se 
 | Atomicidad ante peticiones concurrentes | `DeviceAuthority` serializa con un `Mutex` | IMPLEMENTADO en Kotlin (simulación); la placa aún no lo tiene |
 | Validación estricta del JSON: claves repetidas, propiedades desconocidas, tamaño máximo, enteros sin signo ni exponente | `ProtocolCodec.readObject`, `rejectDuplicateKeys`, `MAX_REQUEST_BYTES` ([ProtocolCodec.kt](apps/shared/src/commonMain/kotlin/pet/protocol/ProtocolCodec.kt)) | IMPLEMENTADO en Kotlin (simulación); no hay validación equivalente en la placa |
 | Rangos de configuración en la placa (umbral, volumen, duración de estudio) | `settings_valid` ([settings.c](firmware/main/settings.c)) | IMPLEMENTADO; tests Unity compilados, **no ejecutados en la placa** |
-| Confirmación física con toque para cambios protegidos; se cancela si cambia la época | `pet_request_confirmation`, `pet_on_epoch_change`, `CONFIRMATION_TIMEOUT_MS` = 15 s ([pet_state.c](firmware/main/pet_state.c)) | IMPLEMENTADO como lógica local; tests solo compilados; ninguna red la activa |
+| Confirmación física con toque para cambios protegidos; se cancela si cambia la época | `pet_request_confirmation`, `pet_on_epoch_change`, `CONFIRMATION_TIMEOUT_MS` = 15 s ([pet_state.c](firmware/main/pet_state.c), constante en [pet_state.h](firmware/main/pet_state.h)) | IMPLEMENTADO como lógica local; tests solo compilados; ninguna red la activa |
 | Sin audio persistido ni transmitido: solo un nivel relativo | Cálculo del nivel RMS en [sensors.c](firmware/main/sensors.c) | IMPLEMENTADO en el firmware; el micrófono no está aprobado en banco (sección 6) |
 | Sin respaldo de datos de la app | `android:allowBackup="false"` en [AndroidManifest.xml](apps/androidApp/src/main/AndroidManifest.xml) | IMPLEMENTADO (la app aún no guarda datos) |
 | TLS 1.2+ con identidad por **huella SHA-256**, sin aceptar cualquier certificado ni usar los del sistema | [EMPAREJAMIENTO.md](contracts/EMPAREJAMIENTO.md), «Identidad del dispositivo y TLS» (aprobado en D12) | ESPECIFICADO; no hay servidor ni cliente TLS |
@@ -164,7 +164,7 @@ Para cerrar la seguridad faltan el servidor y el cliente TLS con huella (T02/T03
 
 ## 6. Tabla de pruebas
 
-Estados: **PASÓ EN HARDWARE**, **PASÓ EN SIMULADOR**, **COMPILA** (solo compilación), **FALLÓ** y **NO EJECUTADA**. Una prueba integrada (Android real con la placa real) solo puede quedar «PASÓ EN HARDWARE» si usó la ESP32-S3 real; ninguna se ha ejecutado. Las fichas de la jornada EVA_02 ([FICHAS.md](docs/pruebas/eva02/FICHAS.md)) están todas sin ejecutar y aún no tienen registro propio; al ejecutarse, cada una generará el suyo en `docs/pruebas/resultados/`.
+Estados: **PASÓ EN HARDWARE**, **PASÓ EN SIMULADOR**, **COMPILA** (solo compilación), **FALLÓ** y **NO EJECUTADA**. Una prueba integrada (Android real con la placa real) solo puede quedar «PASÓ EN HARDWARE» si usó la ESP32-S3 real; ninguna se ha ejecutado. Las fichas de la jornada EVA_02 ([FICHAS.md](docs/pruebas/eva02/FICHAS.md)) E02 a E12 están sin ejecutar y aún no tienen registro propio (solo E01 tiene el suyo); al ejecutarse, cada una generará el suyo en `docs/pruebas/resultados/`.
 
 | Prueba | Qué se verifica | Estado | Registro o ficha |
 |---|---|---|---|
@@ -172,12 +172,12 @@ Estados: **PASÓ EN HARDWARE**, **PASÓ EN SIMULADOR**, **COMPILA** (solo compil
 | **Lecturas** | Lectura actual y guardada en Room | **NO EJECUTADA** (sin enlace ni Room) | Ficha [E03](docs/pruebas/eva02/FICHAS.md) |
 | Lecturas: formato del estado | `state.json` se decodifica y se codifica | **PASÓ EN SIMULADOR** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) |
 | **Comandos con ACK** | Orden `expression.set` aplicada y respuesta `applied` correlacionada | Simulado: **PASÓ EN SIMULADOR** (21 casos de autoridad y JSON, 0 fallos). Con la placa: **NO EJECUTADA** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · ficha [E07](docs/pruebas/eva02/FICHAS.md) |
-| **Rechazo 401** | Sin credencial: `UNAUTHENTICATED` y sin datos | Simulado: **PASÓ EN SIMULADOR**. Con la placa: **NO EJECUTADA** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · ficha [E08](docs/pruebas/eva02/FICHAS.md) |
-| **Rechazo 409** | `BUSY`, `STALE_*`, `LEASE_EXPIRED`, `ID_CONFLICT` sin segundo efecto | Simulado: **PASÓ EN SIMULADOR** (un propietario y un `BUSY` en adquisiciones concurrentes; permiso vencido a 6.000 ms). Con la placa: **NO EJECUTADA** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · ficha [E08](docs/pruebas/eva02/FICHAS.md) |
+| **Rechazo 401** | Sin credencial: código `UNAUTHENTICATED` (HTTP 401 según el contrato) y sin datos | Simulado: **PASÓ EN SIMULADOR**. Con la placa: **NO EJECUTADA** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · ficha [E08](docs/pruebas/eva02/FICHAS.md) |
+| **Rechazo 409** | Códigos del contrato con HTTP 409: `BUSY`, `STALE_*`, `LEASE_EXPIRED`, `ID_CONFLICT` sin segundo efecto | Simulado: **PASÓ EN SIMULADOR** (un propietario y un `BUSY` en adquisiciones concurrentes; permiso vencido a 6.000 ms). Con la placa: **NO EJECUTADA** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · ficha [E08](docs/pruebas/eva02/FICHAS.md) |
 | **Reconexión** | Corte de Wi-Fi, placa autónoma, recuperación de lecturas sin duplicados | **NO EJECUTADA** (sin enlace ni reconexión en la app) | Ficha [E09](docs/pruebas/eva02/FICHAS.md) |
 | **Dos dispositivos** · instalación | Misma APK en INFINIX (Android 14) y Galaxy S24 Ultra (Android 16) | **PASÓ EN HARDWARE** (solo Android; Galaxy informado por el equipo, sin captura de esa jornada) | [E01 del 28-11](docs/pruebas/resultados/2026-11-28-EVA02-E01-infinix-galaxy.md) · [INFINIX](docs/pruebas/resultados/2026-11-26-T00-base-aplicaciones.md) · [Galaxy](docs/pruebas/resultados/2026-11-26-E01-galaxy.md) |
 | **Dos dispositivos** · funciones con la placa | Login, lecturas, comandos y rechazos en ambos teléfonos | **NO EJECUTADA** | Fichas E02 a E09 |
-| **Banco** · placa sola | Arranque y puerto USB estable | **PASÓ EN HARDWARE** | [T00 USB, 28-11](docs/pruebas/resultados/2026-11-28-T00-prueba-usb.md) |
+| **Banco** · placa sola | Arranque y puerto USB estable (tras cargar el firmware la app no arrancó hasta reconectar el USB, según el registro) | **PASÓ EN HARDWARE** | [T00 USB, 28-11](docs/pruebas/resultados/2026-11-28-T00-prueba-usb.md) |
 | **Banco** · TTP223 y LED | Toque simple, doble y sostenido | **PASÓ EN HARDWARE** | [H01 TTP223 y LED](docs/pruebas/resultados/2026-11-28-H01-ttp223-led.md) |
 | **Banco** · OLED SH1106 | Pantalla a 100 y 400 kHz | **PASÓ EN HARDWARE** | [H01 OLED](docs/pruebas/resultados/2026-11-28-H01-oled.md) |
 | **Banco** · cara parpadeando | Demo de la expresión en la OLED | **PASÓ EN HARDWARE** (demo de banco) | [H01 parpadeo](docs/pruebas/resultados/2026-11-28-H01-oled-parpadeo.md) |
@@ -194,7 +194,7 @@ Estados: **PASÓ EN HARDWARE**, **PASÓ EN SIMULADOR**, **COMPILA** (solo compil
 
 ### Estado real
 
-El diseño inicial fue aprobado el **17 de noviembre de 2026**. T00 incorpora una pantalla compartida de bienvenida para Android y Windows, un arranque de consola para el simulador, el Gradle Wrapper y un firmware mínimo de diagnóstico USB (`firmware/`, PRUEBA_USB) que **compila para ESP32-S3 y todavía no se ha cargado en la placa**. [Entornos y comandos](docs/equipo/ENTORNOS.md) · [Traspaso](docs/equipo/TRASPASO.md).
+El diseño inicial fue aprobado el **17 de noviembre de 2026**. T00 incorpora una pantalla compartida de bienvenida para Android y Windows, un arranque de consola para el simulador, el Gradle Wrapper y un firmware mínimo de diagnóstico USB (`firmware/`, PRUEBA_USB) que compila para ESP32-S3 y **se cargó en la placa el 28-11-2026 con USB estable** ([registro](docs/pruebas/resultados/2026-11-28-T00-prueba-usb.md)). [Entornos y comandos](docs/equipo/ENTORNOS.md) · [Traspaso](docs/equipo/TRASPASO.md).
 
 T01 verifica en Kotlin el contrato JSON y el permiso temporal de control con un reloj simulado. [Resultados de T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md).
 
