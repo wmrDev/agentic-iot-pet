@@ -56,7 +56,7 @@ bool identity_uuid_valid(const char *id)
     return true;
 }
 
-static void generate_uuid(char id[PET_UUID_SIZE])
+void identity_generate_uuid(char id[PET_UUID_SIZE])
 {
     uint8_t bytes[16];
     esp_fill_random(bytes, sizeof(bytes));
@@ -128,7 +128,7 @@ static esp_err_t generate_identity(void)
     s_stored.cert_len = compact_der(s_stored.cert, sizeof(s_stored.cert), length);
     if (s_stored.key_len && s_stored.cert_len) {
         s_stored.format = IDENTITY_FORMAT;
-        generate_uuid(s_stored.device_id);
+        identity_generate_uuid(s_stored.device_id);
         err = ESP_OK;
     }
 
@@ -171,16 +171,17 @@ esp_err_t identity_load(const device_identity_t **out)
     nvs_handle_t nvs;
     esp_err_t err = nvs_open_from_partition(PET_SECURE_NVS, IDENTITY_NAMESPACE, NVS_READONLY,
                                             &nvs);
-    const bool first_boot = err == ESP_ERR_NVS_NOT_FOUND;
-    if (first_boot) {
-        err = generate_identity();
-    } else if (err == ESP_OK) {
+    if (err == ESP_OK) {
         size_t len = sizeof(s_stored);
         err = nvs_get_blob(nvs, IDENTITY_KEY, &s_stored, &len);
         nvs_close(nvs);
-        if (err == ESP_ERR_NVS_NOT_FOUND || (err == ESP_OK && len != sizeof(s_stored))) {
+        if (err == ESP_OK && len != sizeof(s_stored)) {
             err = ESP_ERR_INVALID_STATE;
         }
+    }
+    const bool first_boot = err == ESP_ERR_NVS_NOT_FOUND;
+    if (first_boot) {
+        err = generate_identity();
     }
     if (err == ESP_OK) {
         err = read_fingerprint();
@@ -201,7 +202,7 @@ esp_err_t identity_load(const device_identity_t **out)
     }
 
     memcpy(s_identity.device_id, s_stored.device_id, sizeof(s_identity.device_id));
-    generate_uuid(s_identity.boot_id);
+    identity_generate_uuid(s_identity.boot_id);
     s_identity.certificate = s_stored.cert;
     s_identity.certificate_len = s_stored.cert_len;
     s_identity.private_key = s_stored.key;

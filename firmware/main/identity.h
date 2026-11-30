@@ -27,3 +27,4 @@ esp_err_t identity_load(const device_identity_t **out);
 esp_err_t identity_spki_fingerprint(const uint8_t *der, size_t len,
                                     char out[PET_FINGERPRINT_SIZE]);
 bool identity_uuid_valid(const char *id);
+void identity_generate_uuid(char id[PET_UUID_SIZE]);
