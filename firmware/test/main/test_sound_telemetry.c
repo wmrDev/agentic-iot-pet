@@ -175,7 +175,7 @@ static void test_telemetry_overflow_is_counted_and_reported_as_gap(void)
     TEST_ASSERT_EQUAL(3, telemetry_read_samples(&t, 0, out, 3, &gap));
     TEST_ASSERT_TRUE(gap);
     TEST_ASSERT_EQUAL_UINT32(6, out[0].seq);
-    TEST_ASSERT_EQUAL_INT64(5000, out[0].uptime_ms);
+    TEST_ASSERT_TRUE(out[0].uptime_ms == 5000);
 
     // A reader that is up to date sees no gap.
     TEST_ASSERT_EQUAL(1, telemetry_read_samples(&t, TELEMETRY_SAMPLE_CAPACITY + 4, out, 3, &gap));

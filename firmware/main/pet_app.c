@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 #include "gestures.h"
 #include "pet_state.h"
@@ -19,6 +20,7 @@ static const char *const TAG = "PET";
 
 #define LOOP_MS 10
 #define SAMPLE_PERIOD_MS 1000
+#define PET_TASK_PRIORITY 6
 
 // No control authority exists before T03; every confirmation would belong to
 // this placeholder epoch. Nothing requests confirmations until the API exists.
@@ -29,17 +31,31 @@ static sound_reaction_t s_sound;
 static gesture_detector_t s_gestures;
 static telemetry_t s_telemetry;
 static pet_settings_t s_settings;
+static QueueHandle_t s_session_marker_queue;
 
 static int64_t now_ms(void)
 {
     return esp_timer_get_time() / 1000;
 }
 
-static void set_session_marker(bool active)
+static void session_marker_task(void *arg)
 {
-    const esp_err_t err = settings_set_session_marker(active);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Could not store session marker: %s", esp_err_to_name(err));
+    const QueueHandle_t queue = arg;
+    for (;;) {
+        bool active;
+        if (xQueueReceive(queue, &active, portMAX_DELAY) == pdTRUE) {
+            const esp_err_t err = settings_set_session_marker(active);
+            if (err != ESP_OK) {
+                ESP_LOGE(TAG, "Could not store session marker: %s", esp_err_to_name(err));
+            }
+        }
+    }
+}
+
+static void request_session_marker(bool active)
+{
+    if (s_session_marker_queue != NULL) {
+        xQueueOverwrite(s_session_marker_queue, &active);
     }
 }
 
@@ -56,9 +72,14 @@ static void handle_action(pet_action_t action, int64_t now)
 {
     switch (action) {
     case PET_ACTION_STUDY_STARTED:
-        set_session_marker(true);
+        request_session_marker(true);
         record_study_change(now);
         audio_play(SOUND_TOUCH);
+        break;
+    case PET_ACTION_STUDY_FINISHED:
+        request_session_marker(false);
+        record_study_change(now);
+        audio_play(SOUND_STUDY_DONE);
         break;
     case PET_ACTION_STUDY_PAUSED:
     case PET_ACTION_STUDY_RESUMED:
@@ -97,7 +118,7 @@ static void restore_after_boot(void)
         // The duration after the power loss is unknown and is not invented.
         ESP_LOGW(TAG, "Previous session was interrupted by a reboot");
         record_study_change(now_ms());
-        set_session_marker(false);
+        request_session_marker(false);
     }
 }
 
@@ -125,6 +146,17 @@ static void pet_task(void *arg)
     load_settings();
     telemetry_init(&s_telemetry);
     pet_init(&s_pet, s_settings.study_default_ms);
+
+    s_session_marker_queue = xQueueCreate(1, sizeof(bool));
+    if (s_session_marker_queue == NULL ||
+        xTaskCreate(session_marker_task, "pet_marker", 3072, s_session_marker_queue,
+                    PET_TASK_PRIORITY - 1, NULL) != pdPASS) {
+        if (s_session_marker_queue != NULL) {
+            vQueueDelete(s_session_marker_queue);
+            s_session_marker_queue = NULL;
+        }
+        ESP_LOGE(TAG, "Could not start the session marker writer");
+    }
     restore_after_boot();
 
     const sound_config_t sound_cfg = {
@@ -172,13 +204,7 @@ static void pet_task(void *arg)
             }
         }
 
-        const study_phase_t before = s_pet.study.phase;
-        pet_tick(&s_pet, now, gesture_waiting_tap_release_ms(&s_gestures));
-        if (before != s_pet.study.phase && s_pet.study.phase == STUDY_FINISHED) {
-            set_session_marker(false);
-            record_study_change(now);
-            audio_play(SOUND_STUDY_DONE);
-        }
+        handle_action(pet_tick(&s_pet, now, gesture_waiting_tap_release_ms(&s_gestures)), now);
 
         float level;
         if (sensors_take_sound_level(&level)) {
@@ -203,7 +229,7 @@ static void pet_task(void *arg)
 
 void pet_app_start(void)
 {
-    if (xTaskCreate(pet_task, "pet", 6144, NULL, 6, NULL) != pdPASS) {
+    if (xTaskCreate(pet_task, "pet", 6144, NULL, PET_TASK_PRIORITY, NULL) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the pet task");
     }
 }

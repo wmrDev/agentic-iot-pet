@@ -10,7 +10,8 @@ static gesture_event_t none(void)
 static gesture_event_t make(gesture_kind_t kind, int64_t press_start_ms, int64_t release_ms)
 {
     return (gesture_event_t){
-        .kind = kind, .press_start_ms = press_start_ms, .release_ms = release_ms};
+        .kind = kind, .press_start_ms = press_start_ms, .release_ms = release_ms,
+        .last_release_ms = release_ms};
 }
 
 bool gesture_init(gesture_detector_t *g, gesture_windows_t windows)
@@ -72,7 +73,10 @@ gesture_event_t gesture_update(gesture_detector_t *g, bool pressed, int64_t now_
         }
         if (g->tap_pending) {
             g->tap_pending = false;
-            return make(GESTURE_DOUBLE_TAP, g->tap_press_start_ms, g->tap_release_ms);
+            gesture_event_t event = make(GESTURE_DOUBLE_TAP, g->tap_press_start_ms,
+                                         g->tap_release_ms);
+            event.last_release_ms = now_ms;
+            return event;
         }
         g->tap_pending = true;
         g->tap_press_start_ms = g->press_start_ms;
