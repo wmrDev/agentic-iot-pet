@@ -14,7 +14,7 @@ idf.py -C test set-target esp32s3
 idf.py -C test -p COM12 flash monitor
 ```
 
-- **Esperado:** el resumen final de Unity con `0 Failures` sobre 61 tests. Copiar al registro las líneas finales del monitor.
+- **Esperado:** el resumen final de Unity con `0 Failures` sobre 64 tests. Copiar al registro las líneas finales del monitor.
 - **Ojo:** `test_settings.c` borra la NVS de la placa. Después de los tests, volver a cargar el firmware de producto (paso 2).
 - `test_env_esp_timer_ignores_settimeofday` es una prueba del entorno, no de la lógica de sesión: comprueba que `esp_timer` no cambia al mover la hora civil con `settimeofday`. Cambia la hora civil de la placa una hora y la restaura al terminar.
 
@@ -45,6 +45,13 @@ Al arrancar, el monitor muestra `PET_SENSORS: touch=… led=… mic=…`, la con
 | Sin red | Todo lo anterior sin Wi-Fi configurado | Funciona igual: la sesión no depende de la red |
 
 Anotar las duraciones reales de cada gesto (el banco H01 las mide) y comparar con las ventanas provisionales 300/350/800 ms de `gestures.h`. Si no coinciden, ajustar `GESTURE_WINDOWS_PROVISIONAL`, registrar los valores y repetir los tests.
+
+### D14 · Cierre, escritura de la marca y vencimiento
+
+1. Con el MAX98357A habilitado y sin Wi-Fi, iniciar una sesión y pausarla con doble toque. Anotar el tiempo acumulado y dejarla en pausa varios segundos. Dar un toque breve medido, dentro de la ventana provisional. Comprobar un solo evento `study_changed` con `phase=3`, el mismo tiempo acumulado y un solo sonido de fin. Una vez guardada la marca inactiva, reiniciar y comprobar que no aparece `interrupted`. Repetir con la sesión en curso y comprobar que el toque breve no la cambia. Registrar también los toques fuera de ventana, incluido el antecedente de 315 ms de H01, antes de proponer una calibración.
+2. En copias de banco de la revisión anterior y de D14, instrumentar `settings_set_session_marker` con `esp_timer_get_time()` justo antes y después de la llamada. Registrar en RAM la hora de solicitud, el inicio y fin de escritura y los intervalos entre iteraciones alrededor de cada inicio y cierre. Volcar los datos fuera del ciclo medido. Anotar revisión, cantidad de repeticiones, duraciones en µs y máximo intervalo observado. En D14 comprobar que las escrituras se ejecutan en `pet_marker` y que el ciclo puede despachar el siguiente gesto sin esperar una respuesta de NVS. Medir los intervalos reales aunque la escritura esté en otra tarea.
+   En la tarea `pet_marker`, recoger `uxTaskGetStackHighWaterMark(NULL)` después de varias escrituras de inicio y cierre, incluyendo un reintento si se instrumenta un fallo. Registrar el mínimo observado en bytes (pila asignada de 3 072 B), junto a la revisión, las repeticiones y las condiciones. Estado D10 **NO EJECUTADA**.
+3. Mientras T03 no exponga confirmaciones, usar una compilación temporal de banco que programe `pet_request_confirmation` en la tarea de la mascota y registre el instante monotónico de creación, vencimiento y ambos bordes del TTP223. Con una confirmación de 15 s, soltar un toque breve justo antes del plazo y dejar que termine la ventana de doble toque después del plazo. Esperar una sola confirmación y ningún cambio de estudio. Repetir soltando en el vencimiento o después, tanto sin sesión como en pausa. Esperar cancelación sin inicio, reanudación ni cierre. Probar también un doble toque cuyo segundo contacto se suelte tarde. Dar un toque nuevo después del vencimiento y comprobar que recupera su función local. Guardar las marcas de tiempo observadas y retirar la instrumentación de banco.
 
 ## 4. Calibrar la captura de sonido
 

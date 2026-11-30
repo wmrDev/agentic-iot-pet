@@ -35,6 +35,7 @@ typedef enum {
     PET_ACTION_STUDY_RESUMED,
     PET_ACTION_VOICE_REQUEST, // ask the hub to open voice capture
     PET_ACTION_VOICE_RELEASE, // hold ended: stop the capture
+    PET_ACTION_STUDY_FINISHED,
 } pet_action_t;
 
 // AUTO: the pet alerts when the sound reaction triggers. MANUAL: an alert
@@ -51,6 +52,8 @@ typedef struct {
     confirmation_t confirmation;
     uint32_t next_confirmation_id;
     uint32_t default_study_ms;
+    int64_t last_cancelled_confirmation_created_ms;
+    int64_t last_confirmation_cancel_ms;
     bool voice_requested; // a hold opened voice and has not ended yet
 } pet_state_t;
 
@@ -67,10 +70,11 @@ bool pet_request_confirmation(pet_state_t *p, uint32_t operation_id, uint32_t le
 // waiting_tap_release_ms comes from gesture_waiting_tap_release_ms(): a tap
 // released inside the window but not reported yet keeps the confirmation
 // pending until the detector reports it. Pass PET_NO_WAITING_TAP otherwise.
-void pet_tick(pet_state_t *p, int64_t now_ms, int64_t waiting_tap_release_ms);
+// Reports the study finish action once when the timer reaches its target.
+pet_action_t pet_tick(pet_state_t *p, int64_t now_ms, int64_t waiting_tap_release_ms);
 
-// A handover, lost link or new epoch cancels the pending confirmation.
-void pet_on_epoch_change(pet_state_t *p, uint32_t current_epoch);
+// Cancels a pending confirmation whose epoch changed, at monotonic now_ms.
+void pet_on_epoch_change(pet_state_t *p, uint32_t current_epoch, int64_t now_ms);
 
 // Applies an alert mode already confirmed by touch. Returns true only when the
 // mode changes, so repeating the same request has no second effect.
@@ -81,7 +85,7 @@ bool pet_sound_reaction_alerts(const pet_state_t *p);
 
 // Resolves one gesture into at most one action, by priority:
 // pending confirmation, then hold for voice, double tap, contextual tap.
-// A tap confirms when its release (event.release_ms) is inside the window,
-// even if the detector reports it after the window closed.
+// A tap confirms when its last release is inside the window, even if the
+// detector reports it after the window closed.
 pet_action_t pet_on_gesture(pet_state_t *p, gesture_event_t event, uint32_t current_epoch,
                             int64_t now_ms);
