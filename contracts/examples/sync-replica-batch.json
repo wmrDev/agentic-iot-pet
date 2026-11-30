@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "batch_id": "51000000-0000-4000-8000-000000000001",
+  "stream_id": "52000000-0000-4000-8000-000000000001",
+  "base_sequence": 0,
+  "records": [
+    {
+      "event_id": "53000000-0000-4000-8000-000000000001",
+      "entity_type": "note",
+      "entity_id": "54000000-0000-4000-8000-000000000001",
+      "revision": 1,
+      "operation": "upsert",
+      "value": {"text": "Nota sintética"}
+    },
+    {
+      "event_id": "53000000-0000-4000-8000-000000000002",
+      "entity_type": "note",
+      "entity_id": "54000000-0000-4000-8000-000000000001",
+      "revision": 2,
+      "operation": "delete"
+    }
+  ]
+}
