@@ -8,6 +8,7 @@ import pet.security.WindowsSecretStore
 class DesktopCredentialStore(directory: File = WindowsSecretStore.dataDirectory()) : CredentialStore {
     private val store = WindowsSecretStore(directory.resolve("secrets"))
     private val legacy = directory.resolve("local-login.txt").toPath()
+    private val legacyBackup = directory.resolve("local-login.txt.bak").toPath()
     private val legacyTemp = directory.resolve("local-login.txt.tmp").toPath()
 
     override fun read(): StoredCredential? = synchronized(lock) {
@@ -15,7 +16,7 @@ class DesktopCredentialStore(directory: File = WindowsSecretStore.dataDirectory(
         val record = if (protected != null) {
             decode(protected)
         } else {
-            if (legacyAbsent()) return@synchronized null
+            if (discardUncommittedLegacyLogin(legacy, legacyBackup, legacyTemp)) return@synchronized null
             check(Files.isRegularFile(legacy, NOFOLLOW_LINKS) && Files.size(legacy) <= MAX_LEGACY_BYTES) {
                 "Invalid legacy login record"
             }
@@ -28,11 +29,11 @@ class DesktopCredentialStore(directory: File = WindowsSecretStore.dataDirectory(
     }
 
     override fun write(credential: StoredCredential) = synchronized(lock) {
-        check(legacyAbsent()) { "Legacy login record must be migrated before writing" }
+        check(discardUncommittedLegacyLogin(legacy, legacyBackup, legacyTemp)) {
+            "Legacy login record must be migrated before writing"
+        }
         writeProtected(credential)
     }
-
-    private fun legacyAbsent() = Files.notExists(legacy, NOFOLLOW_LINKS) && Files.notExists(legacyTemp, NOFOLLOW_LINKS)
 
     private fun writeProtected(credential: StoredCredential) =
         store.put(Alias, CredentialCodec.encode(credential).encodeToByteArray())

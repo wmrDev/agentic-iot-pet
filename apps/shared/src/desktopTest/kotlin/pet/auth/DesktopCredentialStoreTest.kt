@@ -54,6 +54,30 @@ class DesktopCredentialStoreTest {
     }
 
     @Test
+    fun atomicFileTempIsDiscardedOnlyWithoutBaseOrBackup() {
+        val dir = Files.createTempDirectory("pet-auth").toFile()
+        try {
+            val legacy = dir.resolve("local-login.txt").toPath()
+            val backup = dir.resolve("local-login.txt.bak").toPath()
+            val temporary = dir.resolve("local-login.txt.new").toPath()
+            Files.createFile(temporary)
+
+            for (committed in listOf(legacy, backup)) {
+                Files.createFile(committed)
+                assertFalse(discardUncommittedLegacyLogin(legacy, backup, temporary))
+                assertTrue(Files.exists(committed))
+                assertTrue(Files.exists(temporary))
+                Files.delete(committed)
+            }
+
+            assertTrue(discardUncommittedLegacyLogin(legacy, backup, temporary))
+            assertTrue(Files.notExists(temporary))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun legacyUserCanSignInWithOriginalPasswordAfterMigration() = runTest {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"))
         val dir = Files.createTempDirectory("pet-auth").toFile()
