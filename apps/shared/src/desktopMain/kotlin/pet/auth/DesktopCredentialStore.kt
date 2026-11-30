@@ -2,28 +2,31 @@ package pet.auth
 
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import pet.security.WindowsSecretStore
 
-/** Stores the local account record in a per-user application folder (`%APPDATA%\PetIoT` on Windows). */
-class DesktopCredentialStore(private val directory: File = defaultDirectory()) : CredentialStore {
-    private val file = File(directory, FILE_NAME)
+class DesktopCredentialStore(private val directory: File = WindowsSecretStore.dataDirectory()) : CredentialStore {
+    private val store = WindowsSecretStore(directory.resolve("secrets"))
 
-    override fun read(): StoredCredential? =
-        if (file.isFile) CredentialCodec.decode(file.readText(Charsets.UTF_8)) else null
+    override fun read(): StoredCredential? {
+        checkNoLegacyCredential()
+        val bytes = store.get(Alias) ?: return null
+        return checkNotNull(CredentialCodec.decode(bytes.decodeToString())) { "Invalid protected login record" }
+    }
 
     override fun write(credential: StoredCredential) {
-        directory.mkdirs()
-        val temp = File(directory, "$FILE_NAME.tmp")
-        temp.writeText(CredentialCodec.encode(credential), Charsets.UTF_8)
-        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        checkNoLegacyCredential()
+        store.put(Alias, CredentialCodec.encode(credential).encodeToByteArray())
+    }
+
+    private fun checkNoLegacyCredential() {
+        check(legacyFiles.all { Files.notExists(directory.resolve(it).toPath(), NOFOLLOW_LINKS) }) {
+            "Legacy unprotected login record requires account recovery"
+        }
     }
 
     private companion object {
-        const val FILE_NAME = "local-login.txt"
-
-        fun defaultDirectory(): File {
-            val appData = System.getenv("APPDATA")
-            return if (appData.isNullOrBlank()) File(System.getProperty("user.home"), ".pet-iot") else File(appData, "PetIoT")
-        }
+        const val Alias = "auth/local-login"
+        val legacyFiles = listOf("local-login.txt", "local-login.txt.tmp")
     }
 }

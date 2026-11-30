@@ -1,24 +1,33 @@
 package pet.auth
 
 import android.content.Context
-import android.util.AtomicFile
-import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import pet.security.AndroidSecretStore
 
-/** Stores the local account record in app-private storage excluded from backups (`noBackupFilesDir`). */
 class AndroidCredentialStore(context: Context) : CredentialStore {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "local-login.txt"))
+    private val store = AndroidSecretStore(context)
+    private val directory = context.noBackupFilesDir
 
-    override fun read(): StoredCredential? =
-        if (file.baseFile.isFile) CredentialCodec.decode(file.readFully().toString(Charsets.UTF_8)) else null
+    override fun read(): StoredCredential? {
+        checkNoLegacyCredential()
+        val bytes = store.get(Alias) ?: return null
+        return checkNotNull(CredentialCodec.decode(bytes.decodeToString())) { "Invalid protected login record" }
+    }
 
     override fun write(credential: StoredCredential) {
-        val stream = file.startWrite()
-        try {
-            stream.write(CredentialCodec.encode(credential).toByteArray(Charsets.UTF_8))
-            file.finishWrite(stream)
-        } catch (error: Throwable) {
-            file.failWrite(stream)
-            throw error
+        checkNoLegacyCredential()
+        store.put(Alias, CredentialCodec.encode(credential).encodeToByteArray())
+    }
+
+    private fun checkNoLegacyCredential() {
+        check(legacyFiles.all { Files.notExists(directory.resolve(it).toPath(), NOFOLLOW_LINKS) }) {
+            "Legacy unprotected login record requires account recovery"
         }
+    }
+
+    private companion object {
+        const val Alias = "auth/local-login"
+        val legacyFiles = listOf("local-login.txt", "local-login.txt.bak", "local-login.txt.new")
     }
 }

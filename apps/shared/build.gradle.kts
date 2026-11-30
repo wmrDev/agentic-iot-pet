@@ -27,6 +27,9 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }
+        getByName("desktopMain").dependencies {
+            implementation(libs.jna.platform)
+        }
         getByName("desktopTest").resources.srcDir(rootProject.file("contracts/examples"))
     }
 }
