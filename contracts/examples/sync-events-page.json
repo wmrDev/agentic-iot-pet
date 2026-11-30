@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "events": [
+    {"sequence": 6, "uptime_ms": 6100, "kind": "touch", "value": 1},
+    {"sequence": 7, "uptime_ms": 6200, "kind": "study_changed", "value": 1}
+  ],
+  "next_cursor": {"boot_id": "33333333-3333-4333-8333-333333333333", "last_sequence": 7},
+  "gap": false
+}
