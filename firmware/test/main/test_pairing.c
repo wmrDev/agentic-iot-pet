@@ -304,7 +304,30 @@ static void test_identity_recovers_from_missing_blob(void)
     const device_identity_t *loaded = NULL;
     TEST_ASSERT_EQUAL(ESP_OK, identity_load(&loaded));
     TEST_ASSERT_NOT_NULL(loaded);
+    char previous_id[PET_UUID_SIZE];
+    char credential[CREDENTIAL_LENGTH + 1];
+    strcpy(previous_id, loaded->device_id);
+    token(credential, 'B');
+    TEST_ASSERT_EQUAL(ESP_OK, credentials_register(REQUEST "1", "android", "A", credential));
+
+    TEST_ASSERT_EQUAL(ESP_OK, identity_load(&loaded));
+    TEST_ASSERT_EQUAL_STRING(previous_id, loaded->device_id);
+    TEST_ASSERT_TRUE(credentials_authenticate(credential));
+
+    TEST_ASSERT_EQUAL(ESP_OK, nvs_open("pet_identity", NVS_READWRITE, &nvs));
+    TEST_ASSERT_EQUAL(ESP_OK, nvs_erase_key(nvs, "identity"));
+    TEST_ASSERT_EQUAL(ESP_OK, nvs_commit(nvs));
+    nvs_close(nvs);
+
+    TEST_ASSERT_EQUAL(ESP_OK, identity_load(&loaded));
+    TEST_ASSERT_NOT_NULL(loaded);
     TEST_ASSERT_TRUE(identity_uuid_valid(loaded->device_id));
+    TEST_ASSERT_TRUE(strcmp(previous_id, loaded->device_id) != 0);
+    TEST_ASSERT_FALSE(credentials_authenticate(credential));
+    size_t count = 1;
+    TEST_ASSERT_EQUAL(ESP_OK, credentials_count(&count));
+    TEST_ASSERT_EQUAL_UINT32(0, count);
+    TEST_ASSERT_NULL(pairing_usb_offer(loaded, HOST, REQUEST "0", "android", response));
 }
 
 void run_identity_https_tests(void);
