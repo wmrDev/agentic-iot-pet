@@ -3,6 +3,7 @@
 #include "audio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/task.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "sensors.h"
@@ -12,13 +13,51 @@
 #include "unity.h"
 
 static unsigned marker_writes;
+static bool fail_next_marker_write;
 static QueueHandle_t observed_markers;
 static unsigned sounds_played;
 static sound_id_t last_sound;
+static bool fail_marker_queue;
+static unsigned pet_task_stops;
+
+static QueueHandle_t create_test_queue(UBaseType_t length, UBaseType_t item_size)
+{
+    return fail_marker_queue ? NULL : xQueueCreate(length, item_size);
+}
+
+static BaseType_t fail_marker_task_creation(TaskFunction_t entry, const char *name,
+                                           configSTACK_DEPTH_TYPE stack_size, void *arg,
+                                           UBaseType_t priority, TaskHandle_t *handle)
+{
+    (void)entry;
+    (void)name;
+    (void)stack_size;
+    (void)arg;
+    (void)priority;
+    (void)handle;
+    return errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY;
+}
+
+static esp_err_t reject_marker_restore(bool *active)
+{
+    (void)active;
+    TEST_FAIL_MESSAGE("Pet startup reached session restore without a marker writer");
+    return ESP_FAIL;
+}
+
+static void observe_pet_task_stop(TaskHandle_t task)
+{
+    TEST_ASSERT_NULL(task);
+    ++pet_task_stops;
+}
 
 static esp_err_t observe_marker_write(bool active)
 {
     ++marker_writes;
+    if (fail_next_marker_write) {
+        fail_next_marker_write = false;
+        return ESP_FAIL;
+    }
     if (observed_markers != NULL) {
         xQueueSend(observed_markers, &active, 0);
     }
@@ -34,12 +73,39 @@ static bool observe_sound(sound_id_t sound)
 
 // Exercise the real app dispatcher with spies at the hardware boundaries.
 #define settings_set_session_marker observe_marker_write
+#define settings_get_session_marker reject_marker_restore
 #define audio_play observe_sound
 #define sensors_set_led(on) ((void)(on))
+#undef xQueueCreate
+#define xQueueCreate(length, item_size) create_test_queue(length, item_size)
+#define xTaskCreate fail_marker_task_creation
+#define vTaskDelete observe_pet_task_stop
 #include "../../main/pet_app.c"
+#undef vTaskDelete
+#undef xTaskCreate
+#undef xQueueCreate
 #undef sensors_set_led
 #undef audio_play
+#undef settings_get_session_marker
 #undef settings_set_session_marker
+
+static void test_pet_does_not_start_without_marker_queue(void)
+{
+    pet_task_stops = 0;
+    fail_marker_queue = true;
+    pet_task(NULL);
+    fail_marker_queue = false;
+    TEST_ASSERT_EQUAL_UINT(1, pet_task_stops);
+}
+
+static void test_pet_does_not_start_without_marker_task(void)
+{
+    fail_marker_queue = false;
+    pet_task_stops = 0;
+    pet_task(NULL);
+    TEST_ASSERT_NULL(s_session_marker_queue);
+    TEST_ASSERT_EQUAL_UINT(1, pet_task_stops);
+}
 
 static void test_paused_tap_finishes_with_close_effects(void)
 {
@@ -48,7 +114,7 @@ static void test_paused_tap_finishes_with_close_effects(void)
     study_start(&s_pet.study, STUDY_MIN_DURATION_MS, 0);
     study_pause(&s_pet.study, 1000);
     sounds_played = 0;
-    s_session_marker_queue = xQueueCreate(1, sizeof(bool));
+    s_session_marker_queue = create_test_queue(1, sizeof(bool));
     TEST_ASSERT_NOT_NULL(s_session_marker_queue);
     bool active = true;
     xQueueOverwrite(s_session_marker_queue, &active);
@@ -82,7 +148,7 @@ static void test_study_action_does_not_write_marker_inline(void)
     pet_init(&s_pet, STUDY_MIN_DURATION_MS);
     telemetry_init(&s_telemetry);
     marker_writes = 0;
-    s_session_marker_queue = xQueueCreate(1, sizeof(bool));
+    s_session_marker_queue = create_test_queue(1, sizeof(bool));
     TEST_ASSERT_NOT_NULL(s_session_marker_queue);
     const gesture_event_t tap = {.kind = GESTURE_TAP, .press_start_ms = 100, .release_ms = 200};
     handle_action(pet_on_gesture(&s_pet, tap, 1, 560), 560);
@@ -96,7 +162,7 @@ static void test_study_action_does_not_write_marker_inline(void)
     TEST_ASSERT_EQUAL(STUDY_FINISHED, s_pet.study.phase);
     TEST_ASSERT_EQUAL_UINT(0, marker_writes);
 
-    observed_markers = xQueueCreate(1, sizeof(bool));
+    observed_markers = create_test_queue(1, sizeof(bool));
     TEST_ASSERT_NOT_NULL(observed_markers);
     TaskHandle_t writer;
     // The test deletes the worker before freeing its queues.
@@ -112,6 +178,30 @@ static void test_study_action_does_not_write_marker_inline(void)
     TEST_ASSERT_EQUAL(pdTRUE, received);
     TEST_ASSERT_FALSE(active);
     TEST_ASSERT_EQUAL_UINT(1, marker_writes);
+}
+
+static void test_marker_writer_retries_failed_write(void)
+{
+    marker_writes = 0;
+    fail_next_marker_write = true;
+    const QueueHandle_t pending = create_test_queue(1, sizeof(bool));
+    observed_markers = create_test_queue(1, sizeof(bool));
+    TEST_ASSERT_NOT_NULL(pending);
+    TEST_ASSERT_NOT_NULL(observed_markers);
+    bool active = true;
+    xQueueOverwrite(pending, &active);
+    TaskHandle_t writer;
+    TEST_ASSERT_EQUAL(pdPASS, xTaskCreatePinnedToCore(session_marker_task, "test_marker", 3072,
+                                                      pending, tskIDLE_PRIORITY + 1, &writer,
+                                                      xPortGetCoreID()));
+    const BaseType_t received = xQueueReceive(observed_markers, &active, pdMS_TO_TICKS(1000));
+    vTaskDelete(writer);
+    vQueueDelete(observed_markers);
+    vQueueDelete(pending);
+    observed_markers = NULL;
+    TEST_ASSERT_EQUAL(pdTRUE, received);
+    TEST_ASSERT_TRUE(active);
+    TEST_ASSERT_EQUAL_UINT(2, marker_writes);
 }
 
 // These tests use the NVS partition of the board they run on and erase it
@@ -218,6 +308,9 @@ static void test_session_marker_round_trip(void)
 
 void run_settings_tests(void)
 {
+    RUN_TEST(test_pet_does_not_start_without_marker_queue);
+    RUN_TEST(test_pet_does_not_start_without_marker_task);
+    RUN_TEST(test_marker_writer_retries_failed_write);
     RUN_TEST(test_paused_tap_finishes_with_close_effects);
     RUN_TEST(test_study_action_does_not_write_marker_inline);
     RUN_TEST(test_settings_defaults_are_valid);

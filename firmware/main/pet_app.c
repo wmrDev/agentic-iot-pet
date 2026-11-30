@@ -44,7 +44,13 @@ static void session_marker_task(void *arg)
     for (;;) {
         bool active;
         if (xQueueReceive(queue, &active, portMAX_DELAY) == pdTRUE) {
-            const esp_err_t err = settings_set_session_marker(active);
+            esp_err_t err = settings_set_session_marker(active);
+            if (err != ESP_OK) {
+                ESP_LOGW(TAG, "Retrying session marker write after %s", esp_err_to_name(err));
+                // Prefer the latest request if the marker changed during the write.
+                xQueueReceive(queue, &active, 0);
+                err = settings_set_session_marker(active);
+            }
             if (err != ESP_OK) {
                 ESP_LOGE(TAG, "Could not store session marker: %s", esp_err_to_name(err));
             }
@@ -54,9 +60,7 @@ static void session_marker_task(void *arg)
 
 static void request_session_marker(bool active)
 {
-    if (s_session_marker_queue != NULL) {
-        xQueueOverwrite(s_session_marker_queue, &active);
-    }
+    xQueueOverwrite(s_session_marker_queue, &active);
 }
 
 static void record_study_change(int64_t now)
@@ -155,7 +159,9 @@ static void pet_task(void *arg)
             vQueueDelete(s_session_marker_queue);
             s_session_marker_queue = NULL;
         }
-        ESP_LOGE(TAG, "Could not start the session marker writer");
+        ESP_LOGE(TAG, "Could not start the session marker writer. Stopping pet startup");
+        vTaskDelete(NULL);
+        return;
     }
     restore_after_boot();
 

@@ -188,7 +188,7 @@ static void test_gesture_tap_reported_after_double_gap(void)
     TEST_ASSERT_EQUAL(GESTURE_NONE, gesture_update(&g, false, 1100 + W.double_gap_ms).kind);
     const gesture_event_t e = gesture_update(&g, false, 1101 + W.double_gap_ms);
     TEST_ASSERT_EQUAL(GESTURE_TAP, e.kind);
-    TEST_ASSERT_TRUE(e.press_start_ms == 1000);
+    TEST_ASSERT_EQUAL_INT64(1000, e.press_start_ms);
     TEST_ASSERT_EQUAL(GESTURE_NONE, gesture_update(&g, false, 5000).kind);
 }
 
@@ -201,7 +201,7 @@ static void test_gesture_double_tap_never_also_taps(void)
     TEST_ASSERT_EQUAL(GESTURE_NONE, gesture_update(&g, true, 250).kind);
     const gesture_event_t e = gesture_update(&g, false, 350);
     TEST_ASSERT_EQUAL(GESTURE_DOUBLE_TAP, e.kind);
-    TEST_ASSERT_TRUE(e.press_start_ms == 0);
+    TEST_ASSERT_EQUAL_INT64(0, e.press_start_ms);
     for (int64_t t = 360; t < 3000; t += 10) {
         TEST_ASSERT_EQUAL(GESTURE_NONE, gesture_update(&g, false, t).kind);
     }
@@ -365,20 +365,20 @@ static void test_gesture_events_carry_first_release(void)
     gesture_init(&g, W);
     gesture_update(&g, true, 1000);
     gesture_update(&g, false, 1100);
-    TEST_ASSERT_TRUE(gesture_waiting_tap_release_ms(&g) == 1100);
+    TEST_ASSERT_EQUAL_INT64(1100, gesture_waiting_tap_release_ms(&g));
     const gesture_event_t tap = gesture_update(&g, false, 1101 + W.double_gap_ms);
     TEST_ASSERT_EQUAL(GESTURE_TAP, tap.kind);
-    TEST_ASSERT_TRUE(tap.release_ms == 1100);
-    TEST_ASSERT_TRUE(tap.last_release_ms == 1100);
-    TEST_ASSERT_TRUE(gesture_waiting_tap_release_ms(&g) == PET_NO_WAITING_TAP);
+    TEST_ASSERT_EQUAL_INT64(1100, tap.release_ms);
+    TEST_ASSERT_EQUAL_INT64(1100, tap.last_release_ms);
+    TEST_ASSERT_EQUAL_INT64(PET_NO_WAITING_TAP, gesture_waiting_tap_release_ms(&g));
 
     gesture_update(&g, true, 5000);
     gesture_update(&g, false, 5100);
     gesture_update(&g, true, 5200);
     const gesture_event_t dbl = gesture_update(&g, false, 5300);
     TEST_ASSERT_EQUAL(GESTURE_DOUBLE_TAP, dbl.kind);
-    TEST_ASSERT_TRUE(dbl.release_ms == 5100);
-    TEST_ASSERT_TRUE(dbl.last_release_ms == 5300);
+    TEST_ASSERT_EQUAL_INT64(5100, dbl.release_ms);
+    TEST_ASSERT_EQUAL_INT64(5300, dbl.last_release_ms);
 }
 
 static void test_confirmation_needs_press_started_after_request(void)
