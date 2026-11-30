@@ -33,6 +33,27 @@ class DesktopCredentialStoreTest {
     }
 
     @Test
+    fun orphanedLegacyTempIsRemovedBeforeReadOrWrite() {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"))
+        val dir = Files.createTempDirectory("pet-auth").toFile()
+        try {
+            val store = DesktopCredentialStore(dir)
+            val temporary = dir.resolve("local-login.txt.tmp")
+            temporary.writeText("incomplete")
+            assertNull(store.read())
+            assertFalse(temporary.exists())
+
+            temporary.writeText("incomplete")
+            val record = StoredCredential("test-user", ByteArray(SALT_BYTES), ByteArray(VERIFIER_BYTES), 1000)
+            store.write(record)
+            assertFalse(temporary.exists())
+            assertEquals(record.username, assertNotNull(store.read()).username)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun legacyUserCanSignInWithOriginalPasswordAfterMigration() = runTest {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"))
         val dir = Files.createTempDirectory("pet-auth").toFile()
