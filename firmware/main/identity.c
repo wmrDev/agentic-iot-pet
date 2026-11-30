@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "credentials.h"
+#include "esp_log.h"
 #include "esp_random.h"
 #include "mbedtls/ecp.h"
 #include "mbedtls/pk.h"
@@ -26,6 +28,7 @@ typedef struct {
 
 static stored_identity_t s_stored;
 static device_identity_t s_identity;
+static const char *const TAG = "IDENTITY";
 static const char HEX[] = "0123456789abcdef";
 
 esp_err_t identity_spki_fingerprint(const uint8_t *der, size_t len, char out[PET_FINGERPRINT_SIZE])
@@ -179,14 +182,19 @@ esp_err_t identity_load(const device_identity_t **out)
             err = ESP_ERR_INVALID_STATE;
         }
     }
-    const bool first_boot = err == ESP_ERR_NVS_NOT_FOUND;
-    if (first_boot) {
+    const bool missing_identity = err == ESP_ERR_NVS_NOT_FOUND;
+    if (missing_identity) {
         err = generate_identity();
     }
     if (err == ESP_OK) {
         err = read_fingerprint();
     }
-    if (err == ESP_OK && first_boot) {
+    if (err == ESP_OK && missing_identity) {
+        // Invalidate old trust before publishing the new identity, even after a reboot.
+        err = credentials_clear();
+    }
+    if (err == ESP_OK && missing_identity) {
+        ESP_LOGW(TAG, "Identity missing; client registry cleared");
         err = nvs_open_from_partition(PET_SECURE_NVS, IDENTITY_NAMESPACE, NVS_READWRITE, &nvs);
         if (err == ESP_OK) {
             err = nvs_set_blob(nvs, IDENTITY_KEY, &s_stored, sizeof(s_stored));

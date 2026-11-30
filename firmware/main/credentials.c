@@ -142,6 +142,12 @@ static esp_err_t write_registry(const registry_t *registry)
     return err;
 }
 
+esp_err_t credentials_clear(void)
+{
+    const registry_t empty = {.format = CREDENTIAL_FORMAT};
+    return write_registry(&empty);
+}
+
 esp_err_t credentials_revoke(const char *client_id)
 {
     registry_t registry;

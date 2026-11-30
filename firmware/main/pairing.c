@@ -82,6 +82,7 @@ static reservation_t s_pair;
 static uint32_t s_final_at;
 static touch_t s_touch;
 static history_t s_history[CLIENT_LIMIT];
+static int64_t s_physical_press_ms = -1;
 
 static uint32_t monotonic_ms(void)
 {
@@ -178,6 +179,7 @@ esp_err_t pairing_init(uint32_t (*clock_ms)(void))
     s_usb_request[0] = 0;
     s_usb_serial = 0;
     s_serial = 0;
+    s_physical_press_ms = -1;
     esp_err_t err = ESP_OK;
     if (!clock_ms && !s_cleanup_timer) {
         const esp_timer_create_args_t timer = {.callback = cleanup, .name = "pairing_cleanup"};
@@ -358,6 +360,28 @@ void pairing_confirm_touch(uint32_t now_ms)
     }
     refresh(s_clock());
     unlock();
+}
+
+bool pairing_filter_touch(const gesture_detector_t *gestures, bool pressed, bool pending,
+                          int64_t now_ms)
+{
+    if (s_physical_press_ms >= 0) {
+        if (!pressed) {
+            const int64_t held_ms = now_ms - s_physical_press_ms;
+            s_physical_press_ms = -1;
+            if (held_ms <= gestures->windows.tap_max_ms) {
+                pairing_confirm_touch((uint32_t)now_ms);
+            }
+        }
+        // A press that belonged to pairing stays out of local gestures after expiry.
+        return false;
+    }
+    if (pressed && pending && !gestures->pressed) {
+        s_physical_press_ms = now_ms;
+        pairing_note_press((uint32_t)now_ms);
+        return false;
+    }
+    return pressed;
 }
 
 static const char *field(const cJSON *root, const char *name)
@@ -578,7 +602,9 @@ static int managed_request(api_route_t route, const device_identity_t *identity,
         result.code = "STORAGE_FAILED";
     } else if (issuing) {
         result.code = host ? issue(value, now, count) : "NETWORK_REQUIRED";
-        result.offer_serial = s_offer.serial;
+        if (!result.code) {
+            result.offer_serial = s_offer.serial;
+        }
     } else if (strcmp(value, principal) == 0) {
         result.code = revoke_client(value);
         result.applied_uptime = esp_timer_get_time() / 1000;

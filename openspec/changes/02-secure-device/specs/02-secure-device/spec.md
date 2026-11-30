@@ -24,6 +24,11 @@ El sistema SHALL cumplir el siguiente criterio: Primera app autorizada con ident
 - **WHEN** falta evidencia o falla un criterio de aceptación
 - **THEN** el issue permanece pendiente y se registra la limitación sin afirmar éxito
 
+#### Scenario: Recuperación de identidad TLS ausente
+- **GIVEN** el registro de clientes existe y falta el registro de identidad TLS en NVS
+- **WHEN** el firmware recupera la identidad en el arranque
+- **THEN** guarda el registro de clientes vacío antes de guardar la identidad nueva y vuelve a exigir el modo físico de aprovisionamiento para emitir la primera oferta
+
 ### Requirement: T03 Expresión confirmada de extremo a extremo por HTTPS
 El sistema SHALL cumplir el siguiente criterio: Android y Windows solicitan expresión y ven el estado confirmado; repetir en placa real, sin presentar simulación como hardware.
 

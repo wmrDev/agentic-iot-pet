@@ -6,6 +6,7 @@
 #include "credentials.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "gestures.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "pairing.h"
@@ -149,6 +150,51 @@ static void test_touch_times_out_at_boundary(void)
     TEST_ASSERT_EQUAL_UINT32(0, count);
     now += 30000;
     expect(API_PAIR, NULL, 409, "OFFER_CONSUMED");
+}
+
+static gesture_kind_t touch_sample(gesture_detector_t *gestures, bool pressed, uint32_t at)
+{
+    now = at;
+    const bool level = pairing_filter_touch(gestures, pressed, pairing_touch_pending(), now);
+    return gesture_update(gestures, level, now).kind;
+}
+
+static void test_physical_touch_confirms_only_a_short_new_press(void)
+{
+    clean_registry();
+    gesture_detector_t gestures;
+    TEST_ASSERT_TRUE(gesture_init(&gestures, (gesture_windows_t)GESTURE_WINDOWS_PROVISIONAL));
+    touch_sample(&gestures, true, now);
+    reserve_first();
+    touch_sample(&gestures, false, now + 20);
+    expect(API_PAIR, NULL, 202, "pending_confirmation");
+    touch_sample(&gestures, false, now + 400);
+
+    TEST_ASSERT_EQUAL(GESTURE_NONE, touch_sample(&gestures, true, now + 10));
+    TEST_ASSERT_EQUAL(GESTURE_NONE, touch_sample(&gestures, true, now + 800));
+    TEST_ASSERT_EQUAL(GESTURE_NONE, touch_sample(&gestures, false, now + 10));
+    expect(API_PAIR, NULL, 202, "pending_confirmation");
+
+    TEST_ASSERT_EQUAL(GESTURE_NONE, touch_sample(&gestures, true, now + 10));
+    TEST_ASSERT_EQUAL(GESTURE_NONE, touch_sample(&gestures, false, now + 50));
+    TEST_ASSERT_EQUAL(GESTURE_NONE, touch_sample(&gestures, false, now + 400));
+    expect(API_PAIR, NULL, 200, "applied");
+}
+
+static void test_expired_physical_confirmation_does_not_become_local_tap(void)
+{
+    clean_registry();
+    gesture_detector_t gestures;
+    TEST_ASSERT_TRUE(gesture_init(&gestures, (gesture_windows_t)GESTURE_WINDOWS_PROVISIONAL));
+    reserve_first();
+    TEST_ASSERT_EQUAL(GESTURE_NONE, touch_sample(&gestures, true, now + 14990));
+    TEST_ASSERT_EQUAL(GESTURE_NONE, touch_sample(&gestures, false, now + 10));
+    expect(API_PAIR, NULL, 409, "CONFIRMATION_EXPIRED");
+    TEST_ASSERT_EQUAL(GESTURE_NONE, touch_sample(&gestures, false, now + 400));
+
+    touch_sample(&gestures, true, now + 10);
+    touch_sample(&gestures, false, now + 50);
+    TEST_ASSERT_EQUAL(GESTURE_TAP, touch_sample(&gestures, false, now + 400));
 }
 
 static void test_exact_retry_retained_from_touch(void)
@@ -339,6 +385,8 @@ static void run_pairing_tests(void *arg)
     RUN_TEST(test_offer_expires_at_sixty_seconds);
     RUN_TEST(test_touch_and_reuse);
     RUN_TEST(test_touch_times_out_at_boundary);
+    RUN_TEST(test_physical_touch_confirms_only_a_short_new_press);
+    RUN_TEST(test_expired_physical_confirmation_does_not_become_local_tap);
     RUN_TEST(test_exact_retry_retained_from_touch);
     RUN_TEST(test_registry_limit_and_authentication);
     RUN_TEST(test_revocation_requires_touch_only_for_other_clients);

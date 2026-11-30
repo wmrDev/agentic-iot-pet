@@ -15,6 +15,7 @@ typedef struct {
 } client_info_t;
 
 esp_err_t credentials_count(size_t *count);
+esp_err_t credentials_clear(void);
 bool credentials_kind_valid(const char *kind);
 bool credentials_name_valid(const char *name);
 bool credentials_identify(const char *credential, char client_id[PET_UUID_SIZE]);

@@ -312,16 +312,12 @@ static esp_err_t handle_unknown(httpd_req_t *req, httpd_err_code_t error)
 
 esp_err_t api_start(const device_identity_t *identity)
 {
-    esp_err_t err = pairing_init(NULL);
-    if (err != ESP_OK) {
-        return err;
-    }
     s_body_lock = xSemaphoreCreateMutex();
     if (!s_body_lock) {
         return ESP_ERR_NO_MEM;
     }
     const esp_timer_create_args_t timer = {.callback = abort_body_read, .name = "https_body"};
-    err = esp_timer_create(&timer, &s_body_timer);
+    esp_err_t err = esp_timer_create(&timer, &s_body_timer);
     if (err != ESP_OK) {
         vSemaphoreDelete(s_body_lock);
         return err;
