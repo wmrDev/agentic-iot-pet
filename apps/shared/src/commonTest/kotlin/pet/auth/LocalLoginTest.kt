@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import pet.control.MonotonicClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -185,7 +186,17 @@ class LocalLoginTest {
         val record = assertNotNull(store.record)
         store.record = record.copy(verifier = record.verifier.copyOf(8))
 
-        assertEquals(LoginResult.NotRegistered, login(store).login("walther", password.toCharArray()))
+        val fresh = login(store)
+        assertFailsWith<IllegalStateException> { fresh.isRegistered() }
+        assertFailsWith<IllegalStateException> { fresh.login("walther", password.toCharArray()) }
+        assertFailsWith<IllegalStateException> { fresh.register("walther", password.toCharArray()) }
+        assertFalse(fresh.canControlDevice())
+    }
+
+    @Test
+    fun credentialDiagnosticsDoNotExposeAccountData() {
+        val record = StoredCredential("test-user", ByteArray(SALT_BYTES), ByteArray(VERIFIER_BYTES), 1000)
+        assertTrue(record.toString() == "StoredCredential([redacted])")
     }
 
     @Test
