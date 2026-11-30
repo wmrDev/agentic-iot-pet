@@ -1,6 +1,7 @@
 package pet.auth
 
 import java.nio.file.Files
+import kotlinx.coroutines.test.runTest
 import org.junit.Assume.assumeTrue
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,19 +33,47 @@ class DesktopCredentialStoreTest {
     }
 
     @Test
-    fun legacyRecordCannotAuthenticateOrBeReplaced() {
+    fun legacyUserCanSignInWithOriginalPasswordAfterMigration() = runTest {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"))
         val dir = Files.createTempDirectory("pet-auth").toFile()
         try {
-            val record = StoredCredential("test-user", ByteArray(SALT_BYTES), ByteArray(VERIFIER_BYTES), 1000)
+            val password = "test-only account password".toCharArray()
+            val salt = ByteArray(SALT_BYTES)
+            val record = StoredCredential("test-user", salt, pbkdf2HmacSha256(password, salt, 1000, VERIFIER_BYTES), 1000)
             val legacy = dir.resolve("local-login.txt")
-            val encoded = CredentialCodec.encode(record)
-            legacy.writeText(encoded)
+            legacy.writeText(CredentialCodec.encode(record))
 
+            val login = LocalLogin(DesktopCredentialStore(dir), { 0L }, iterations = 1000)
+            assertTrue(login.isRegistered())
+            assertFalse(legacy.exists())
+            assertFalse(login.canControlDevice())
+            assertEquals(LoginResult.InvalidCredentials, login.login(record.username, "wrong password".toCharArray()))
+            val reopened = LocalLogin.withMonotonicClock(DesktopCredentialStore(dir))
+            assertEquals(LoginResult.Success, reopened.login(record.username, password))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun corruptedProtectedRecordBlocksLoginAndPreservesFiles() = runTest {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"))
+        val dir = Files.createTempDirectory("pet-auth").toFile()
+        try {
             val store = DesktopCredentialStore(dir)
-            assertFailsWith<IllegalStateException> { store.read() }
-            assertFailsWith<IllegalStateException> { store.write(record) }
-            assertTrue(encoded == legacy.readText())
+            val credential = StoredCredential("test-user", ByteArray(SALT_BYTES), ByteArray(VERIFIER_BYTES), 1000)
+            store.write(credential)
+            val protected = dir.resolve("secrets").listFiles()!!.single()
+            protected.writeBytes(byteArrayOf(0))
+            val legacy = dir.resolve("local-login.txt")
+            legacy.writeText(CredentialCodec.encode(credential))
+
+            val login = LocalLogin.withMonotonicClock(store)
+            assertFailsWith<IllegalStateException> { login.isRegistered() }
+            assertFailsWith<IllegalStateException> { login.register("test-user", "new password".toCharArray()) }
+            assertFalse(login.canControlDevice())
+            assertTrue(legacy.exists())
+            assertEquals(1L, protected.length())
         } finally {
             dir.deleteRecursively()
         }

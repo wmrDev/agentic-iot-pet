@@ -3,6 +3,9 @@ package pet.security
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption.READ
+import com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import kotlin.test.Test
@@ -33,6 +36,20 @@ class WindowsSecretStoreTest {
         val stored = directory.listFiles()!!.single().readBytes()
         assertTrue(stored.size > fixture.size)
         assertFalse(stored.asList().windowed(fixture.size).contains(fixture.asList()))
+    }
+
+    @Test
+    fun failedReplacementPreservesPreviousValueAndRemovesTemporaryFile() = withWindowsDirectory { directory ->
+        val store = WindowsSecretStore(directory)
+        store.put(PAIRING_ALIAS, fixture)
+        val target = directory.listFiles()!!.single()
+
+        FileChannel.open(target.toPath(), READ, NOSHARE_DELETE).use {
+            assertFailsWith<IOException> { store.put(PAIRING_ALIAS, byteArrayOf(1)) }
+        }
+
+        assertContentEquals(fixture, store.get(PAIRING_ALIAS))
+        assertTrue(directory.listFiles()!!.single() == target)
     }
 
     @Test

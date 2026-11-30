@@ -5,6 +5,7 @@ import com.sun.jna.platform.win32.Crypt32Util
 import com.sun.jna.platform.win32.Win32Exception
 import com.sun.jna.platform.win32.WinCrypt.CRYPTPROTECT_UI_FORBIDDEN
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
@@ -36,7 +37,10 @@ class WindowsSecretStore(directory: File = dataDirectory().resolve("secrets")) :
         Files.createDirectories(directory)
         val temp = Files.createTempFile(directory, "secret-", ".tmp")
         try {
-            Files.write(temp, encrypted)
+            FileOutputStream(temp.toFile()).use { stream ->
+                stream.write(encrypted)
+                stream.channel.force(true)
+            }
             Files.move(temp, target, ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {
             Files.deleteIfExists(temp)
