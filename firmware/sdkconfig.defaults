@@ -1,8 +1,10 @@
 CONFIG_IDF_TARGET="esp32s3"
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
-# Consola: se usa el valor por defecto del ESP32-S3 (UART0 primaria y
-# USB Serial/JTAG secundaria, CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG).
-# Diagnóstico: ante un pánico, imprimir registros y detenerse en vez de
-# reiniciar, para no ocultar la causa en un bucle de reinicios.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_4mb.csv"
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_HTTPS_SERVER_ENABLE=y
+CONFIG_MBEDTLS_SSL_PROTO_TLS1_2=y
+# Detiene el sistema ante un panico para conservar el diagnostico.
 CONFIG_ESP_SYSTEM_PANIC_PRINT_HALT=y
 # CONFIG_SPIRAM is not set
