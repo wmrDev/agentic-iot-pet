@@ -85,17 +85,22 @@ object TestTls {
 fun testBearer(): String = Base64.getUrlEncoder().withoutPadding()
     .encodeToString(ByteArray(32).also(SecureRandom()::nextBytes))
 
-fun testClient(port: Int, principal: Principal, credential: String, fingerprint: String = TestTls.fingerprint): DeviceClient {
+fun testClient(
+    port: Int,
+    principal: Principal,
+    credential: String,
+    fingerprint: String = TestTls.fingerprint,
+    storage: MutableMap<String, ByteArray> = mutableMapOf(),
+): DeviceClient {
     val deviceId = "55555555-5555-4555-8555-555555555555"
     val device = PairedDevice(deviceId, fingerprint, principal.clientId, principal.platform, "127.0.0.1", port)
     val pin = """{"device_id":"$deviceId","fingerprint":"$fingerprint","host":"${device.host}","port":$port,"client_id":"${principal.clientId}","client_kind":"${principal.platform.name.lowercase()}"}"""
+    val pairing = mapOf("pairing/$deviceId" to credential.encodeToByteArray(), "pairing/$deviceId/pin" to pin.encodeToByteArray())
     val store = object : SecretStore {
-        override fun put(alias: String, value: ByteArray) = error("Unexpected write")
-        override fun get(alias: String): ByteArray? = when (alias) {
-            "pairing/$deviceId" -> credential.encodeToByteArray()
-            "pairing/$deviceId/pin" -> pin.encodeToByteArray()
-            else -> null
+        override fun put(alias: String, value: ByteArray) {
+            storage[alias] = value.copyOf()
         }
+        override fun get(alias: String): ByteArray? = (storage[alias] ?: pairing[alias])?.copyOf()
         override fun delete(alias: String) = error("Unexpected delete")
     }
     return createDeviceClient(device, store)

@@ -20,6 +20,7 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 interface DeviceClient {
+    /** Refreshes the snapshot and releases an unconfirmed request once it can no longer apply. */
     suspend fun state(): DeviceState
     suspend fun acquire(): Reply
     suspend fun renew(): Reply
@@ -31,7 +32,7 @@ interface DeviceClient {
 expect fun createDeviceClient(device: PairedDevice, store: SecretStore): DeviceClient
 
 enum class DeviceFailure {
-    PAIRING_REQUIRED, TLS_IDENTITY, TRANSPORT, INVALID_RESPONSE, REJECTED,
+    PAIRING_REQUIRED, TLS_IDENTITY, TRANSPORT, INVALID_RESPONSE, REJECTED, STORAGE,
     CONTROL_REQUIRED, INVALID_COMMAND, SEQUENCE_EXHAUSTED, UNCONFIRMED,
 }
 
@@ -43,6 +44,7 @@ internal class DeviceResponse(val status: Int, val body: String)
 @OptIn(ExperimentalUuidApi::class)
 internal class ProtocolDeviceClient(
     private val clientId: String,
+    private val reserveSequence: suspend (bootId: String) -> Int,
     private val exchange: suspend (path: String, body: String?) -> DeviceResponse,
 ) : DeviceClient {
     private sealed interface Operation {
@@ -50,12 +52,13 @@ internal class ProtocolDeviceClient(
         data class SetExpression(val expression: Expression, val durationMs: Int) : Operation
     }
 
-    private class Pending(val operation: Operation, val request: Request, val path: String, val body: String)
+    private class Pending(val operation: Operation, val request: Request, val path: String, val body: String) {
+        var sequenceConsumed = false
+    }
 
     private val mutex = Mutex()
     private var snapshot: DeviceState? = null
     private var bootId: String? = null
-    private var sequence = 0
     private var sequenceRejected = false
     private var pending: Pending? = null
 
@@ -72,9 +75,14 @@ internal class ProtocolDeviceClient(
         val current = response.state()
         if (bootId != current.bootId) {
             bootId = current.bootId
-            sequence = 0
             sequenceRejected = false
             pending = null
+        }
+        pending?.let { attempt ->
+            val epoch = attempt.request.leaseEpoch
+            val leaseEnded = epoch != null && (current.leaseEpoch != epoch || current.ownerClientId != clientId)
+            // State can release the retry lock, but only the original ACK can confirm the effect.
+            if (attempt.sequenceConsumed || leaseEnded) pending = null
         }
         snapshot = current
         return current
@@ -90,16 +98,20 @@ internal class ProtocolDeviceClient(
         val response = try {
             exchange(attempt.path, attempt.body)
         } catch (e: DeviceClientException) {
-            if (e.failure != DeviceFailure.TRANSPORT) throw e
+            if (e.failure != DeviceFailure.TRANSPORT) {
+                if (!replayed && e.failure in beforeSendFailures) pending = null
+                throw e
+            }
             replayed = true
             exchange(attempt.path, attempt.body)
         }
         val reply = response.reply(attempt.request)
+        if (reply.code == ErrorCode.STALE_SEQUENCE) sequenceRejected = true
         if (replayed && reply.code != null) {
             // A later rejection cannot establish whether the original request took effect.
+            if (reply.code in consumedSequenceRejections) attempt.sequenceConsumed = true
             throw DeviceClientException(DeviceFailure.UNCONFIRMED, reply.code)
         }
-        if (reply.code == ErrorCode.STALE_SEQUENCE) sequenceRejected = true
         pending = null
         // An idempotent replay can carry an older snapshot. Read /state again if current state is needed.
         snapshot = reply.state
@@ -111,13 +123,11 @@ internal class ProtocolDeviceClient(
             throw DeviceClientException(DeviceFailure.INVALID_COMMAND)
         }
         val current = snapshot ?: readState()
-        // shortcut: the counter is in memory until pairing and control share a durable sequence.
         if (sequenceRejected) throw DeviceClientException(DeviceFailure.REJECTED, ErrorCode.STALE_SEQUENCE)
         val epoch = if (operation == Operation.Control(ControlAction.ACQUIRE)) null else
             current.leaseEpoch.takeIf { current.ownerClientId == clientId && it > 0 }
                 ?: throw DeviceClientException(DeviceFailure.CONTROL_REQUIRED)
-        if (sequence == Int.MAX_VALUE) throw DeviceClientException(DeviceFailure.SEQUENCE_EXHAUSTED)
-        val header = RequestHeader(Uuid.random().toString(), clientId, current.bootId, sequence + 1)
+        val header = RequestHeader(Uuid.random().toString(), clientId, current.bootId, reserveSequence(current.bootId))
         val request = when (operation) {
             is Operation.Control -> ControlRequest(header, operation.action, epoch)
             is Operation.SetExpression -> Command(header, checkNotNull(epoch), operation.expression, operation.durationMs)
@@ -127,10 +137,14 @@ internal class ProtocolDeviceClient(
             is Command -> "/v1/commands"
             is ControlRequest -> "/v1/control/${request.action.name.lowercase()}"
         }
-        sequence = header.sequence
         return Pending(operation, request, path, request.encode())
     }
 }
+
+private val beforeSendFailures = setOf(DeviceFailure.PAIRING_REQUIRED, DeviceFailure.STORAGE, DeviceFailure.TLS_IDENTITY)
+private val consumedSequenceRejections = setOf(
+    ErrorCode.BUSY, ErrorCode.NOT_OWNER, ErrorCode.STALE_EPOCH, ErrorCode.LEASE_EXPIRED, ErrorCode.STALE_SEQUENCE,
+)
 
 private fun Request.encode(): String = buildJsonObject {
     put("version", header.version)

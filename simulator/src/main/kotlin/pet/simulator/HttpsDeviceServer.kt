@@ -40,6 +40,11 @@ class HttpsDeviceServer(
     override fun close() = server.stop(0)
 
     private suspend fun handle(exchange: HttpExchange) {
+        val authorization = exchange.requestHeaders["Authorization"]?.singleOrNull().orEmpty()
+        val token = bearer.matchEntire(authorization)?.groupValues?.get(1)
+        val principal = token?.let(authenticate)
+        if (principal == null) return exchange.reject(ErrorCode.UNAUTHENTICATED)
+
         val path = exchange.requestURI.rawPath
         val isState = path == "/v1/state"
         if (exchange.requestURI.rawQuery != null ||
@@ -55,10 +60,6 @@ class HttpsDeviceServer(
             return
         }
 
-        val authorization = exchange.requestHeaders["Authorization"]?.singleOrNull().orEmpty()
-        val token = bearer.matchEntire(authorization)?.groupValues?.get(1)
-        val principal = token?.let(authenticate)
-        if (principal == null) return exchange.reject(ErrorCode.UNAUTHENTICATED)
         if (isState) return exchange.send(200, ProtocolCodec.encodeState(authority.snapshot()))
 
         val mediaType = exchange.requestHeaders["Content-Type"]?.singleOrNull().orEmpty()

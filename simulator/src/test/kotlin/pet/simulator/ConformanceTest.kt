@@ -68,6 +68,20 @@ class ConformanceTest {
     }
 
     @Test
+    fun unauthorizedHidesRouteAndMethodBeforeRouting() = serve { port ->
+        val missing = request(port, "/v1/state", authorized = false)
+        val wrongRoute = request(port, "/v1/no-such-route", authorized = false)
+        val wrongMethod = request(port, "/v1/commands", authorization = testBearer())
+        for (response in listOf(wrongRoute, wrongMethod)) {
+            assertEquals(401, response.statusCode())
+            assertEquals(missing.body(), response.body())
+            assertTrue(response.headers().firstValue("Allow").isEmpty)
+        }
+        assertEquals(404, request(port, "/v1/no-such-route").statusCode())
+        assertEquals(405, request(port, "/v1/commands").statusCode())
+    }
+
+    @Test
     fun invalidBodyMediaAndSizeCannotApplyOrConsumeSequence() = serve { port ->
         assertEquals(200, request(port, "/v1/control/acquire", header(1)).statusCode())
         assertRejection(400, "INVALID_MESSAGE", request(port, "/v1/commands", "{"))

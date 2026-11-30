@@ -1,12 +1,14 @@
 package pet.device
 
 import com.sun.net.httpserver.HttpExchange
+import java.io.IOException
 import java.net.InetAddress
 import java.net.SocketException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import kotlinx.coroutines.runBlocking
 import pet.control.DeviceAuthority
@@ -78,6 +80,66 @@ class DeviceClientTest {
     }
 
     @Test
+    fun handshakeFailureWithoutPinMismatchIsTransportFailure() {
+        val worker = Executors.newSingleThreadExecutor()
+        try {
+            val bindAddress = InetAddress.getByName("127.0.0.1")
+            val listener = TestTls.context.serverSocketFactory.createServerSocket(0, 1, bindAddress) as SSLServerSocket
+            listener.use { server ->
+                server.soTimeout = 5000
+                server.enabledProtocols = arrayOf("TLSv1.2")
+                // The test server has an EC key, so it cannot use this RSA-only suite.
+                server.enabledCipherSuites = arrayOf("TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256")
+                val handshake = worker.submit {
+                    (server.accept() as SSLSocket).use { socket ->
+                        socket.soTimeout = 5000
+                        assertFailsWith<IOException> { socket.startHandshake() }
+                    }
+                }
+                val client = testClient(server.localPort, principal, credential)
+                runBlocking { assertFailure(DeviceFailure.TRANSPORT, client::state) }
+                handshake.get(5, TimeUnit.SECONDS)
+            }
+        } finally {
+            worker.shutdownNow()
+        }
+    }
+
+    @Test
+    fun aReopenedClientContinuesTheSequenceForTheCurrentBoot() = serveClients { port ->
+        val storage = mutableMapOf<String, ByteArray>()
+        val first = testClient(port, principal, credential, storage = storage)
+        assertNotNull(first.acquire().state)
+        assertNotNull(first.release().state)
+
+        val reopened = testClient(port, principal, credential, storage = storage)
+        assertNotNull(reopened.acquire().state)
+        assertEquals(Expression.HAPPY, reopened.setExpression(Expression.HAPPY, 1000).state?.expression)
+    }
+
+    @Test
+    fun sequenceIsReservedBeforeTheFirstPostAndWriteFailureSendsNothing() = serveClients { port ->
+        val backing = mutableMapOf<String, ByteArray>()
+        val failing = object : MutableMap<String, ByteArray> by backing {
+            override fun put(key: String, value: ByteArray): ByteArray? = throw IOException("Storage unavailable")
+        }
+        val client = testClient(port, principal, credential, storage = failing)
+        client.state()
+        val sent = exchanges.get()
+        assertFailure(DeviceFailure.STORAGE, client::acquire)
+        assertEquals(sent, exchanges.get())
+    }
+
+    @Test
+    fun credentialReadFailureIsStorageFailure() {
+        val storage = object : MutableMap<String, ByteArray> by mutableMapOf<String, ByteArray>() {
+            override fun get(key: String): ByteArray? = throw IOException("Storage unavailable")
+        }
+        val client = testClient(1, principal, credential, storage = storage)
+        runBlocking { assertFailure(DeviceFailure.STORAGE, client::state) }
+    }
+
+    @Test
     fun lostReplyRetriesTheSameCommandWithoutExtendingExpression() {
         var firstBody: String? = null
         var retryBody: String? = null
@@ -113,6 +175,7 @@ class DeviceClientTest {
             assertFailure(DeviceFailure.UNCONFIRMED, client::release)
             assertEquals(sent, exchanges.get())
             assertEquals(Expression.IDLE, client.state().expression)
+            assertFailure(DeviceFailure.UNCONFIRMED, client::release)
         }
 
     @Test
@@ -130,6 +193,80 @@ class DeviceClientTest {
         assertEquals(DeviceFailure.UNCONFIRMED, failure.failure)
         assertEquals(ErrorCode.LEASE_EXPIRED, failure.code)
         assertFailure(DeviceFailure.UNCONFIRMED, client::acquire)
+        val current = client.state()
+        assertEquals(Expression.IDLE, current.expression)
+        assertEquals(null, current.ownerClientId)
+        assertEquals(clientId, client.acquire().state?.ownerClientId)
+    }
+
+    @Test
+    fun lostAcquireCanBeRetriedExactlyAndRecoveredAfterItsLeaseExpires() {
+        val attempts = mutableListOf<String>()
+        TestTls.serve({ exchange ->
+            runBlocking {
+                if (exchange.requestURI.path == "/v1/state") {
+                    exchange.reply(200, ProtocolCodec.encodeState(authority.snapshot()))
+                } else {
+                    val body = exchange.requestBody.reader().readText()
+                    attempts.add(body)
+                    val reply = authority.handle(ProtocolCodec.decodeControl(ControlAction.ACQUIRE, body), principal)
+                    if (attempts.size == 1) {
+                        nowMs = 6000L
+                        exchange.close()
+                    } else {
+                        exchange.reply(reply.code?.httpStatus ?: 200, ProtocolCodec.encodeReply(reply))
+                    }
+                }
+            }
+        }) { port ->
+            runBlocking {
+                val client = testClient(port, principal, credential)
+                assertFailure(DeviceFailure.UNCONFIRMED, client::acquire)
+                assertEquals(2, attempts.size)
+                assertEquals(attempts[0], attempts[1])
+                assertEquals(null, client.state().ownerClientId)
+                assertEquals(clientId, client.acquire().state?.ownerClientId)
+                assertEquals(3, attempts.size)
+                assertTrue(attempts[1] != attempts[2])
+            }
+        }
+    }
+
+    @Test
+    fun uniform401FromPinnedPeerReportsRejection() {
+        val body = """{"version":1,"request_id":null,"status":"rejected","state":null,"code":"UNAUTHENTICATED"}"""
+        TestTls.serve({ it.reply(401, body) }) { port ->
+            runBlocking {
+                val client = testClient(port, principal, credential)
+                val failure = assertFailsWith<DeviceClientException> { client.state() }
+                assertEquals(DeviceFailure.REJECTED, failure.failure)
+                assertEquals(ErrorCode.UNAUTHENTICATED, failure.code)
+            }
+        }
+    }
+
+    @Test
+    fun oversizedChunkedResponseCannotConfirmCommand() = serve(onCommand = { exchange, body ->
+        val reply = authority.handle(ProtocolCodec.decodeCommand(body), principal)
+        val oversized = ProtocolCodec.encodeReply(reply).padEnd(4097)
+        exchange.responseHeaders.set("Content-Type", "application/json")
+        exchange.sendResponseHeaders(200, 0)
+        exchange.responseBody.use { it.write(oversized.encodeToByteArray()) }
+    }) { client ->
+        client.acquire()
+        assertFailure(DeviceFailure.INVALID_RESPONSE) { client.setExpression(Expression.HAPPY, 1000) }
+    }
+
+    @Test
+    fun nonJsonContentTypeCannotConfirmCommand() = serve(onCommand = { exchange, body ->
+        val reply = authority.handle(ProtocolCodec.decodeCommand(body), principal)
+        val bytes = ProtocolCodec.encodeReply(reply).encodeToByteArray()
+        exchange.responseHeaders.set("Content-Type", "text/plain")
+        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+    }) { client ->
+        client.acquire()
+        assertFailure(DeviceFailure.INVALID_RESPONSE) { client.setExpression(Expression.HAPPY, 1000) }
     }
 
     @Test
@@ -165,11 +302,13 @@ class DeviceClientTest {
     }
 
     private fun serve(
-        onCommand: suspend (HttpExchange, String) -> Unit = { exchange, body ->
-            val reply = authority.handle(ProtocolCodec.decodeCommand(body), principal)
-            exchange.reply(reply.code?.httpStatus ?: 200, ProtocolCodec.encodeReply(reply))
-        },
+        onCommand: suspend (HttpExchange, String) -> Unit = ::handleCommand,
         test: suspend (DeviceClient) -> Unit,
+    ) = serveClients(onCommand) { port -> test(testClient(port, principal, credential)) }
+
+    private fun serveClients(
+        onCommand: suspend (HttpExchange, String) -> Unit = ::handleCommand,
+        test: suspend (Int) -> Unit,
     ) = TestTls.serve({ exchange ->
         exchanges.incrementAndGet()
         assertTrue(exchange.requestHeaders.getFirst("Authorization") == "Bearer $credential")
@@ -186,6 +325,11 @@ class DeviceClientTest {
             }
         }
     }) { port ->
-        runBlocking { test(testClient(port, principal, credential)) }
+        runBlocking { test(port) }
+    }
+
+    private suspend fun handleCommand(exchange: HttpExchange, body: String) {
+        val reply = authority.handle(ProtocolCodec.decodeCommand(body), principal)
+        exchange.reply(reply.code?.httpStatus ?: 200, ProtocolCodec.encodeReply(reply))
     }
 }

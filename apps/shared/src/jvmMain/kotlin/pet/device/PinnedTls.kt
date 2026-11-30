@@ -12,6 +12,8 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.X509TrustManager
 
+internal class PinMismatchException : CertificateException("Server public key pin mismatch")
+
 internal class PinnedTls(fingerprint: String) {
     private val expected = fingerprint.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
@@ -27,7 +29,7 @@ internal class PinnedTls(fingerprint: String) {
         }
 
         override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
-            if (!matches(chain.firstOrNull())) throw CertificateException("Server public key pin mismatch")
+            if (!matches(chain.firstOrNull())) throw PinMismatchException()
         }
     }
 

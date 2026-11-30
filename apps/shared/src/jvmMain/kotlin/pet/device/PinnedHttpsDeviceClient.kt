@@ -4,17 +4,17 @@ import java.io.IOException
 import java.net.Proxy
 import java.net.URL
 import java.nio.charset.CharacterCodingException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import pet.pairing.PairedDevice
+import pet.protocol.ProtocolException
 import pet.protocol.canonicalUuid
 import pet.protocol.integer
 import pet.protocol.readStrictObject
 import pet.protocol.string
 import pet.security.SecretStore
 import javax.net.ssl.HttpsURLConnection
-import javax.net.ssl.SSLHandshakeException
-import javax.net.ssl.SSLPeerUnverifiedException
 
 actual fun createDeviceClient(device: PairedDevice, store: SecretStore): DeviceClient {
     if (!canonicalUuid.matches(device.deviceId) || !canonicalUuid.matches(device.clientId) ||
@@ -22,9 +22,35 @@ actual fun createDeviceClient(device: PairedDevice, store: SecretStore): DeviceC
     ) throw DeviceClientException(DeviceFailure.PAIRING_REQUIRED)
 
     val tls = PinnedTls(device.certificateFingerprint)
-    return ProtocolDeviceClient(device.clientId) { path, body ->
+    return ProtocolDeviceClient(device.clientId, reserveSequence = { bootId ->
+        withContext(Dispatchers.IO) { reserveSequence(device, store, bootId) }
+    }) { path, body ->
         withContext(Dispatchers.IO) { exchange(device, store, tls, path, body) }
     }
+}
+
+private val sequenceLock = Any()
+
+private fun reserveSequence(device: PairedDevice, store: SecretStore, bootId: String): Int = synchronized(sequenceLock) {
+    val alias = "device-client/sequence/${device.deviceId}/$bootId"
+    val last = storage { store.get(alias) }?.let { bytes ->
+        val text = bytes.decodeToString()
+        text.toIntOrNull()?.takeIf { it > 0 && it.toString() == text }
+            ?: throw DeviceClientException(DeviceFailure.STORAGE)
+    } ?: 0
+    if (last == Int.MAX_VALUE) throw DeviceClientException(DeviceFailure.SEQUENCE_EXHAUSTED)
+    val next = last + 1
+    // A lost ACK or app restart must not reuse a sequence that may have reached the device.
+    storage { store.put(alias, next.toString().encodeToByteArray()) }
+    next
+}
+
+private inline fun <T> storage(action: () -> T): T = try {
+    action()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    throw DeviceClientException(DeviceFailure.STORAGE)
 }
 
 private fun exchange(
@@ -77,14 +103,11 @@ private fun exchange(
             bytes.decodeToString(endIndex = size, throwOnInvalidSequence = true)
         } ?: invalidResponse()
         return DeviceResponse(status, response)
-    } catch (_: SSLHandshakeException) {
-        throw DeviceClientException(DeviceFailure.TLS_IDENTITY)
-    } catch (_: SSLPeerUnverifiedException) {
-        throw DeviceClientException(DeviceFailure.TLS_IDENTITY)
     } catch (_: CharacterCodingException) {
         invalidResponse()
-    } catch (_: IOException) {
-        throw DeviceClientException(DeviceFailure.TRANSPORT)
+    } catch (e: IOException) {
+        val pinMismatch = generateSequence<Throwable>(e) { it.cause }.any { it is PinMismatchException }
+        throw DeviceClientException(if (pinMismatch) DeviceFailure.TLS_IDENTITY else DeviceFailure.TRANSPORT)
     } finally {
         connection.disconnect()
     }
@@ -103,19 +126,20 @@ private fun isHost(host: String): Boolean = localName.matches(host) || host.spli
 
 private fun credential(device: PairedDevice, store: SecretStore): String {
     val alias = "pairing/${device.deviceId}"
-    val result = try {
-        val token = store.get(alias)?.decodeToString(throwOnInvalidSequence = true)?.takeIf(bearer::matches)
+    return try {
+        val token = storage { store.get(alias) }?.decodeToString(throwOnInvalidSequence = true)?.takeIf(bearer::matches)
             ?: throw DeviceClientException(DeviceFailure.PAIRING_REQUIRED)
         // Pairing writes the pin before the credential. Read in reverse order to avoid mixing pairings.
-        val rawPin = store.get("$alias/pin") ?: throw DeviceClientException(DeviceFailure.PAIRING_REQUIRED)
+        val rawPin = storage { store.get("$alias/pin") } ?: throw DeviceClientException(DeviceFailure.PAIRING_REQUIRED)
         val pin = readStrictObject(rawPin.decodeToString(throwOnInvalidSequence = true), pinFields, 512)
         if (pin.string("device_id") != device.deviceId || pin.string("client_id") != device.clientId ||
             pin.string("fingerprint") != device.certificateFingerprint || pin.string("host") != device.host ||
             pin.integer("port") != device.port || pin.string("client_kind") != device.clientKind.name.lowercase()
         ) throw DeviceClientException(DeviceFailure.PAIRING_REQUIRED)
         token
-    } catch (_: Exception) {
-        null
+    } catch (_: ProtocolException) {
+        throw DeviceClientException(DeviceFailure.PAIRING_REQUIRED)
+    } catch (_: CharacterCodingException) {
+        throw DeviceClientException(DeviceFailure.PAIRING_REQUIRED)
     }
-    return result ?: throw DeviceClientException(DeviceFailure.PAIRING_REQUIRED)
 }
