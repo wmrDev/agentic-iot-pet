@@ -21,6 +21,7 @@
 ## 3. T03 Expresión confirmada de extremo a extremo por HTTPS
 - [ ] 3.1 Revisar contrato, dependencias y alcance del issue [#6](https://github.com/WaltherMoraRivera/agentic-iot-pet/issues/6).
 - [ ] 3.2 Implementar o documentar el resultado solicitado y sus pruebas pertinentes.
+  - Avance parcial de los pasos 1 y 2 del plan en el [PR #64](https://github.com/wmrDev/agentic-iot-pet/pull/64): cliente y simulador HTTPS con huella fijada, reintento exacto, secuencia persistente y recuperación de resultados inciertos. [Registro de verificación](../../../docs/pruebas/resultados/2026-11-30-t03-client-sim.md).
 - [ ] 3.3 Verificar: Android y Windows solicitan expresión y ven el estado confirmado; repetir en placa real, sin presentar simulación como hardware.
 - [ ] 3.4 Adjuntar evidencia y revisión cruzada antes de cerrar.
 

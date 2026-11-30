@@ -34,6 +34,7 @@ typedef struct {
     // TAP and DOUBLE_TAP: release of the first tap, which happened before the
     // event is reported. Holds: the time the event was produced.
     int64_t release_ms;
+    int64_t last_release_ms; // second release for a double tap, otherwise release_ms
 } gesture_event_t;
 
 typedef struct {
