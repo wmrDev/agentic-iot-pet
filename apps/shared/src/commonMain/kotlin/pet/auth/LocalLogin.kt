@@ -1,5 +1,6 @@
 package pet.auth
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,7 +21,11 @@ private const val MAX_PASSWORD_CHARS = 128
 private val usernamePattern = Regex("^[A-Za-z0-9._-]{1,32}$")
 
 /** What is persisted for the single local account: never the password itself. */
-data class StoredCredential(val username: String, val salt: ByteArray, val verifier: ByteArray, val iterations: Int)
+data class StoredCredential(val username: String, val salt: ByteArray, val verifier: ByteArray, val iterations: Int) {
+    override fun toString(): String = "StoredCredential([redacted])"
+}
+
+internal class CredentialRecoveryRequired : IllegalStateException("Local credentials require recovery")
 
 /** Platform storage for the local account record. Implementations must keep it in app-private storage. */
 interface CredentialStore {
@@ -119,8 +124,17 @@ class LocalLogin(
         lockedUntilMs = null
     }
 
-    private suspend fun readValid(): StoredCredential? =
-        withContext(Dispatchers.IO) { store.read() }?.takeIf { it.isValid() }
+    private suspend fun readValid(): StoredCredential? {
+        val record = try {
+            withContext(Dispatchers.IO) { store.read() }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            throw CredentialRecoveryRequired()
+        }
+        if (record != null && !record.isValid()) throw CredentialRecoveryRequired()
+        return record
+    }
 
     private suspend fun derive(password: CharArray, salt: ByteArray, rounds: Int): ByteArray =
         withContext(Dispatchers.Default) { pbkdf2HmacSha256(password, salt, rounds, VERIFIER_BYTES) }

@@ -2,28 +2,48 @@ package pet.auth
 
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import pet.security.WindowsSecretStore
 
-/** Stores the local account record in a per-user application folder (`%APPDATA%\PetIoT` on Windows). */
-class DesktopCredentialStore(private val directory: File = defaultDirectory()) : CredentialStore {
-    private val file = File(directory, FILE_NAME)
+class DesktopCredentialStore(directory: File = WindowsSecretStore.dataDirectory()) : CredentialStore {
+    private val store = WindowsSecretStore(directory.resolve("secrets"))
+    private val legacy = directory.resolve("local-login.txt").toPath()
+    private val legacyBackup = directory.resolve("local-login.txt.bak").toPath()
+    private val legacyTemp = directory.resolve("local-login.txt.tmp").toPath()
 
-    override fun read(): StoredCredential? =
-        if (file.isFile) CredentialCodec.decode(file.readText(Charsets.UTF_8)) else null
-
-    override fun write(credential: StoredCredential) {
-        directory.mkdirs()
-        val temp = File(directory, "$FILE_NAME.tmp")
-        temp.writeText(CredentialCodec.encode(credential), Charsets.UTF_8)
-        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    override fun read(): StoredCredential? = synchronized(lock) {
+        val protected = store.get(Alias)
+        val record = if (protected != null) {
+            decode(protected)
+        } else {
+            if (discardUncommittedLegacyLogin(legacy, legacyBackup, legacyTemp)) return@synchronized null
+            check(Files.isRegularFile(legacy, NOFOLLOW_LINKS) && Files.size(legacy) <= MAX_LEGACY_BYTES) {
+                "Invalid legacy login record"
+            }
+            decode(Files.readAllBytes(legacy)).also(::writeProtected)
+        }
+        // The protected record is authoritative after a successful write, including on retry.
+        Files.deleteIfExists(legacyTemp)
+        Files.deleteIfExists(legacy)
+        record
     }
 
-    private companion object {
-        const val FILE_NAME = "local-login.txt"
-
-        fun defaultDirectory(): File {
-            val appData = System.getenv("APPDATA")
-            return if (appData.isNullOrBlank()) File(System.getProperty("user.home"), ".pet-iot") else File(appData, "PetIoT")
+    override fun write(credential: StoredCredential) = synchronized(lock) {
+        check(discardUncommittedLegacyLogin(legacy, legacyBackup, legacyTemp)) {
+            "Legacy login record must be migrated before writing"
         }
+        writeProtected(credential)
+    }
+
+    private fun writeProtected(credential: StoredCredential) =
+        store.put(Alias, CredentialCodec.encode(credential).encodeToByteArray())
+
+    private fun decode(bytes: ByteArray) =
+        checkNotNull(CredentialCodec.decode(bytes.decodeToString(throwOnInvalidSequence = true))) { "Invalid login record" }
+
+    private companion object {
+        const val Alias = "auth/local-login"
+        const val MAX_LEGACY_BYTES = 1024L
+        val lock = Any()
     }
 }

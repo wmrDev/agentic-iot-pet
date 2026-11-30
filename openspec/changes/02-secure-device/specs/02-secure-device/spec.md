@@ -24,6 +24,21 @@ El sistema SHALL cumplir el siguiente criterio: Primera app autorizada con ident
 - **WHEN** falta evidencia o falla un criterio de aceptación
 - **THEN** el issue permanece pendiente y se registra la limitación sin afirmar éxito
 
+#### Scenario: Migración de una cuenta local existente
+- **GIVEN** un verificador local válido de T05 y ningún registro protegido
+- **WHEN** la app abre la cuenta
+- **THEN** guarda el verificador en el almacén protegido antes de retirar el archivo anterior y exige la contraseña existente para iniciar sesión
+
+#### Scenario: Primer registro local interrumpido
+- **GIVEN** un temporal de escritura anterior y ausencia de registro protegido, archivo principal y respaldo
+- **WHEN** la app lee la cuenta o inicia el primer registro
+- **THEN** elimina el temporal y permite crear la cuenta local
+
+#### Scenario: Cuenta local que requiere recuperación
+- **GIVEN** un registro de cuenta local ilegible o una clave de protección inaccesible
+- **WHEN** la app intenta leer la cuenta
+- **THEN** muestra que requiere recuperación, conserva los datos de la cuenta e impide crear otro usuario
+
 ### Requirement: T03 Expresión confirmada de extremo a extremo por HTTPS
 El sistema SHALL cumplir el siguiente criterio: Android y Windows solicitan expresión y ven el estado confirmado; repetir en placa real, sin presentar simulación como hardware.
 
