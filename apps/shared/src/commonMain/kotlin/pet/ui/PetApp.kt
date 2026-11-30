@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import pet.auth.CredentialRecoveryRequired
 import pet.auth.LocalLogin
 import pet.auth.LoginResult
 import pet.auth.RegisterResult
@@ -62,18 +63,32 @@ fun PetApp(login: LocalLogin) {
 @Composable
 private fun AccessForm(login: LocalLogin) {
     val scope = rememberCoroutineScope()
-    var registered by remember { mutableStateOf<Boolean?>(null) }
+    var registered by remember(login) { mutableStateOf<Boolean?>(null) }
+    var recoveryRequired by remember(login) { mutableStateOf(false) }
+    var readAttempt by remember(login) { mutableStateOf(0) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(login) {
-        registered = runCatching { login.isRegistered() }.getOrElse {
-            message = "Could not read local credentials."
-            false
+    LaunchedEffect(login, readAttempt) {
+        try {
+            registered = login.isRegistered()
+        } catch (_: CredentialRecoveryRequired) {
+            recoveryRequired = true
         }
+    }
+
+    if (recoveryRequired) {
+        Text("Local account recovery required.", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+        Text("Keep your app data and contact support before clearing it.", textAlign = TextAlign.Center)
+        OutlinedButton(onClick = {
+            registered = null
+            recoveryRequired = false
+            readAttempt++
+        }) { Text("Retry reading account") }
+        return
     }
 
     val isRegistered = registered
@@ -125,8 +140,10 @@ private fun AccessForm(login: LocalLogin) {
                     }
                 } catch (error: CancellationException) {
                     throw error
-                } catch (error: Exception) {
-                    message = "Local sign-in failed: ${error::class.simpleName}."
+                } catch (_: CredentialRecoveryRequired) {
+                    recoveryRequired = true
+                } catch (_: Exception) {
+                    message = "Local sign-in failed."
                 } finally {
                     secret.fill('\u0000')
                     password = ""
