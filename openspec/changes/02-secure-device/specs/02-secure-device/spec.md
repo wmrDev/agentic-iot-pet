@@ -29,6 +29,11 @@ El sistema SHALL cumplir el siguiente criterio: Primera app autorizada con ident
 - **WHEN** la app abre la cuenta
 - **THEN** guarda el verificador en el almacén protegido antes de retirar el archivo anterior y exige la contraseña existente para iniciar sesión
 
+#### Scenario: Primer registro local interrumpido
+- **GIVEN** un temporal de escritura anterior y ausencia de registro protegido, archivo principal y respaldo
+- **WHEN** la app lee la cuenta o inicia el primer registro
+- **THEN** elimina el temporal y permite crear la cuenta local
+
 #### Scenario: Cuenta local que requiere recuperación
 - **GIVEN** un registro de cuenta local ilegible o una clave de protección inaccesible
 - **WHEN** la app intenta leer la cuenta
