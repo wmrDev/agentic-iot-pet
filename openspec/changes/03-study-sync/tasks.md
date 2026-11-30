@@ -9,6 +9,7 @@
 - [ ] 1.4 Adjuntar evidencia y revisión cruzada antes de cerrar.
   - 2026-11-27: PR #36 unido con revisión de código de agente (D10). Producto y tests compilan en Windows (`b503c73` y `8f0c83a`); los 61 tests y `T04_PLACA.md` quedan pendientes de ejecutar en la placa.
   - 2026-11-28: D14 fija tres cambios para T04: un toque breve en pausa termina la sesión con sus efectos de cierre, la marca de sesión se guarda fuera del ciclo de 10 ms y se ignora un toque soltado después de que vence la confirmación. Falta implementarlos con tests Unity y medirlos en la placa.
+  - 2026-11-30: seguimiento de la [revisión D10 del PR #65](https://github.com/wmrDev/agentic-iot-pet/pull/65). La evidencia de robustez del escritor se registra en [resultados de D14](../../../docs/pruebas/resultados/2026-11-30-t04-d14.md). Queda pendiente medir la pila de `pet_marker` y verificar D14 en la placa.
 
 ## 2. T05 Historial, acceso local y sincronización incremental
 - [ ] 2.1 Revisar contrato, dependencias y alcance del issue [#9](https://github.com/WaltherMoraRivera/agentic-iot-pet/issues/9).
