@@ -74,9 +74,7 @@ bool study_tick(study_session_t *s, int64_t now_ms)
     if (s->phase != STUDY_RUNNING || study_elapsed_ms(s, now_ms) < s->target_ms) {
         return false;
     }
-    s->elapsed_ms = s->target_ms;
-    s->phase = STUDY_FINISHED;
-    return true;
+    return study_finish(s, now_ms) == STUDY_OK;
 }
 
 void study_restore_after_boot(study_session_t *s, bool marker_was_active)

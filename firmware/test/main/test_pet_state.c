@@ -333,6 +333,30 @@ static void test_confirmation_loop_rejects_tap_released_after_expiry(void)
     pet_request_confirmation(&p, 1, 1, 0);
     TEST_ASSERT_EQUAL(0, run_loop_with_touch(&p, 14950, 15050, 17000));
     TEST_ASSERT_EQUAL(CONFIRMATION_CANCELLED, p.confirmation.state);
+    TEST_ASSERT_EQUAL(STUDY_IDLE, p.study.phase);
+    TEST_ASSERT_EQUAL(PET_ACTION_STUDY_STARTED,
+                      pet_on_gesture(&p, ev(GESTURE_TAP, 17100), 1, 17600));
+}
+
+static void test_confirmation_rejects_double_tap_with_late_second_release(void)
+{
+    pet_state_t p;
+    pet_init(&p, 60000);
+    study_start(&p.study, 60000, 0);
+    study_pause(&p.study, 1000);
+    pet_request_confirmation(&p, 1, 1, 1000);
+
+    gesture_detector_t g;
+    gesture_init(&g, W);
+    gesture_update(&g, true, 15700);
+    gesture_update(&g, false, 15800);
+    gesture_update(&g, true, 15900);
+    pet_tick(&p, 16000, gesture_waiting_tap_release_ms(&g));
+    const gesture_event_t e = gesture_update(&g, false, 16100);
+    TEST_ASSERT_EQUAL(GESTURE_DOUBLE_TAP, e.kind);
+    TEST_ASSERT_EQUAL(PET_ACTION_NONE, pet_on_gesture(&p, e, 1, 16100));
+    TEST_ASSERT_EQUAL(CONFIRMATION_CANCELLED, p.confirmation.state);
+    TEST_ASSERT_EQUAL(STUDY_PAUSED, p.study.phase);
 }
 
 static void test_gesture_events_carry_first_release(void)
@@ -345,6 +369,7 @@ static void test_gesture_events_carry_first_release(void)
     const gesture_event_t tap = gesture_update(&g, false, 1101 + W.double_gap_ms);
     TEST_ASSERT_EQUAL(GESTURE_TAP, tap.kind);
     TEST_ASSERT_EQUAL_INT64(1100, tap.release_ms);
+    TEST_ASSERT_EQUAL_INT64(1100, tap.last_release_ms);
     TEST_ASSERT_EQUAL_INT64(PET_NO_WAITING_TAP, gesture_waiting_tap_release_ms(&g));
 
     gesture_update(&g, true, 5000);
@@ -353,6 +378,7 @@ static void test_gesture_events_carry_first_release(void)
     const gesture_event_t dbl = gesture_update(&g, false, 5300);
     TEST_ASSERT_EQUAL(GESTURE_DOUBLE_TAP, dbl.kind);
     TEST_ASSERT_EQUAL_INT64(5100, dbl.release_ms);
+    TEST_ASSERT_EQUAL_INT64(5300, dbl.last_release_ms);
 }
 
 static void test_confirmation_needs_press_started_after_request(void)
@@ -370,10 +396,23 @@ static void test_confirmation_cancelled_by_epoch_change(void)
 {
     pet_state_t p;
     pet_init(&p, 60000);
+    study_start(&p.study, 60000, 0);
+    study_pause(&p.study, 1000);
     pet_request_confirmation(&p, 1, 4, 0);
-    pet_on_epoch_change(&p, 5);
+    pet_on_epoch_change(&p, 5, 14970);
     TEST_ASSERT_EQUAL(CONFIRMATION_CANCELLED, p.confirmation.state);
-    TEST_ASSERT_NOT_EQUAL(PET_ACTION_CONFIRM, pet_on_gesture(&p, ev(GESTURE_TAP, 100), 5, 500));
+    TEST_ASSERT_EQUAL(PET_ACTION_NONE, pet_on_gesture(&p, ev(GESTURE_TAP, 14950), 5, 15410));
+    TEST_ASSERT_EQUAL(STUDY_PAUSED, p.study.phase);
+    TEST_ASSERT_EQUAL(PET_ACTION_STUDY_FINISHED,
+                      pet_on_gesture(&p, ev(GESTURE_TAP, 15100), 5, 15600));
+
+    pet_init(&p, 60000);
+    study_start(&p.study, 60000, 0);
+    study_pause(&p.study, 50);
+    pet_request_confirmation(&p, 2, 5, 300);
+    pet_on_epoch_change(&p, 6, 400);
+    TEST_ASSERT_EQUAL(PET_ACTION_STUDY_FINISHED,
+                      pet_on_gesture(&p, ev(GESTURE_TAP, 100), 6, 560));
 }
 
 static void test_confirmation_rejects_tap_from_other_epoch(void)
@@ -455,7 +494,7 @@ static void test_session_continues_without_network_events(void)
     pet_init(&p, 60000);
     pet_on_gesture(&p, ev(GESTURE_TAP, 0), 1, 700);
     // Losing the link changes the epoch; the local session must not stop.
-    pet_on_epoch_change(&p, 2);
+    pet_on_epoch_change(&p, 2, 1000);
     pet_tick(&p, 30000, PET_NO_WAITING_TAP);
     TEST_ASSERT_EQUAL(STUDY_RUNNING, p.study.phase);
     pet_tick(&p, 60700, PET_NO_WAITING_TAP);
@@ -512,6 +551,7 @@ void app_main(void)
     RUN_TEST(test_confirmation_rejects_tap_released_at_expiry);
     RUN_TEST(test_confirmation_loop_accepts_tap_released_at_14_9_s);
     RUN_TEST(test_confirmation_loop_rejects_tap_released_after_expiry);
+    RUN_TEST(test_confirmation_rejects_double_tap_with_late_second_release);
     RUN_TEST(test_gesture_events_carry_first_release);
     RUN_TEST(test_confirmation_needs_press_started_after_request);
     RUN_TEST(test_confirmation_cancelled_by_epoch_change);

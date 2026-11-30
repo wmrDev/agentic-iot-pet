@@ -31,5 +31,8 @@ kotlin {
             implementation(libs.jna.platform)
         }
         getByName("desktopTest").resources.srcDir(rootProject.file("contracts/examples"))
+        getByName("desktopTest").kotlin.srcDir(rootProject.file("simulator/src/testSupport/kotlin"))
+        getByName("desktopMain").kotlin.srcDir("src/jvmMain/kotlin")
+        getByName("androidMain").kotlin.srcDir("src/jvmMain/kotlin")
     }
 }

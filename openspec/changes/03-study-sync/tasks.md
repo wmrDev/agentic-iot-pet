@@ -3,11 +3,13 @@
 ## 1. T04 Mascota autónoma, temporizador, gestos y sonidos
 - [ ] 1.1 Revisar contrato, dependencias y alcance del issue [#8](https://github.com/WaltherMoraRivera/agentic-iot-pet/issues/8).
 - [ ] 1.2 Implementar o documentar el resultado solicitado y sus pruebas pertinentes.
+  - 2026-11-30: D14 implementada en el firmware local. El toque breve en pausa comparte los efectos del fin por temporizador, una tarea de menor prioridad guarda la última marca solicitada y un gesto que cruza el vencimiento de la confirmación se descarta. [Resultados de D14](../../../docs/pruebas/resultados/2026-11-30-t04-d14.md) y [procedimiento de banco](../../../docs/pruebas/T04_PLACA.md#d14--cierre-escritura-de-la-marca-y-vencimiento). La casilla general de T04 queda abierta por la integración y el banco.
   - Parcial: firmware local completo en `firmware/main/` (sesión, gestos, confirmación, modo de aviso, reacción acústica, telemetría, configuración en NVS, TTP223, INMP441, LED, MAX98357A con sonidos propios y ciclo principal) y 61 tests Unity en `firmware/test/`. Compila tras las correcciones de revisión del PR #36 (ver 1.4); no se ha ejecutado en la placa. Contrato propuesto en `contracts/ESTUDIO_Y_EVENTOS.md`. Faltan la API (T03), la parte Kotlin y las pruebas de `docs/pruebas/T04_PLACA.md`.
 - [ ] 1.3 Verificar: Sesión continúa sin red; audio no genera bucle acústico; gestos y confirmaciones producen un solo efecto; montaje y consumo documentados.
 - [ ] 1.4 Adjuntar evidencia y revisión cruzada antes de cerrar.
   - 2026-11-27: PR #36 unido con revisión de código de agente (D10). Producto y tests compilan en Windows (`b503c73` y `8f0c83a`); los 61 tests y `T04_PLACA.md` quedan pendientes de ejecutar en la placa.
   - 2026-11-28: D14 fija tres cambios para T04: un toque breve en pausa termina la sesión con sus efectos de cierre, la marca de sesión se guarda fuera del ciclo de 10 ms y se ignora un toque soltado después de que vence la confirmación. Falta implementarlos con tests Unity y medirlos en la placa.
+  - 2026-11-30: seguimiento de la [revisión D10 del PR #65](https://github.com/wmrDev/agentic-iot-pet/pull/65). La evidencia de robustez del escritor se registra en [resultados de D14](../../../docs/pruebas/resultados/2026-11-30-t04-d14.md). Queda pendiente medir la pila de `pet_marker` y verificar D14 en la placa.
 
 ## 2. T05 Historial, acceso local y sincronización incremental
 - [ ] 2.1 Revisar contrato, dependencias y alcance del issue [#9](https://github.com/WaltherMoraRivera/agentic-iot-pet/issues/9).

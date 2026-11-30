@@ -16,10 +16,17 @@ static bool confirmation_pending(const pet_state_t *p)
     return p->confirmation.state == CONFIRMATION_PENDING;
 }
 
+static void cancel_confirmation(pet_state_t *p, int64_t at_ms)
+{
+    p->last_cancelled_confirmation_created_ms = p->confirmation.created_ms;
+    p->last_confirmation_cancel_ms = at_ms;
+    p->confirmation.state = CONFIRMATION_CANCELLED;
+}
+
 static void expire_if_due(pet_state_t *p, int64_t now_ms)
 {
     if (confirmation_pending(p) && now_ms >= p->confirmation.expires_ms) {
-        p->confirmation.state = CONFIRMATION_CANCELLED;
+        cancel_confirmation(p, p->confirmation.expires_ms);
     }
 }
 
@@ -30,14 +37,16 @@ static bool released_in_window(const pet_state_t *p, int64_t release_ms)
     return release_ms > p->confirmation.created_ms && release_ms < p->confirmation.expires_ms;
 }
 
-// Time at which a tap gesture counts for the confirmation: its release. An
+// Time at which a tap gesture counts for confirmation: its final release. An
 // inconsistent value (before the press or after now) falls back to now.
 static int64_t tap_decision_ms(gesture_event_t event, int64_t now_ms)
 {
-    if (event.release_ms < event.press_start_ms || event.release_ms > now_ms) {
+    const int64_t release_ms = event.last_release_ms > event.release_ms
+                                   ? event.last_release_ms : event.release_ms;
+    if (release_ms < event.press_start_ms || release_ms > now_ms) {
         return now_ms;
     }
-    return event.release_ms;
+    return release_ms;
 }
 
 bool pet_request_confirmation(pet_state_t *p, uint32_t operation_id, uint32_t lease_epoch,
@@ -58,7 +67,7 @@ bool pet_request_confirmation(pet_state_t *p, uint32_t operation_id, uint32_t le
     return true;
 }
 
-void pet_tick(pet_state_t *p, int64_t now_ms, int64_t waiting_tap_release_ms)
+pet_action_t pet_tick(pet_state_t *p, int64_t now_ms, int64_t waiting_tap_release_ms)
 {
     // The detector reports a waiting tap at most double_gap_ms after its
     // release (tap_max_ms more if a second press follows), so the delay is
@@ -69,13 +78,14 @@ void pet_tick(pet_state_t *p, int64_t now_ms, int64_t waiting_tap_release_ms)
     if (!tap_in_flight) {
         expire_if_due(p, now_ms);
     }
-    study_tick(&p->study, now_ms);
+    return study_tick(&p->study, now_ms) ? PET_ACTION_STUDY_FINISHED : PET_ACTION_NONE;
 }
 
-void pet_on_epoch_change(pet_state_t *p, uint32_t current_epoch)
+void pet_on_epoch_change(pet_state_t *p, uint32_t current_epoch, int64_t now_ms)
 {
     if (confirmation_pending(p) && p->confirmation.lease_epoch != current_epoch) {
-        p->confirmation.state = CONFIRMATION_CANCELLED;
+        const int64_t expires_ms = p->confirmation.expires_ms;
+        cancel_confirmation(p, now_ms < expires_ms ? now_ms : expires_ms);
     }
 }
 
@@ -99,13 +109,13 @@ bool pet_sound_reaction_alerts(const pet_state_t *p)
 // While a confirmation is pending, touches belong to it: they either confirm
 // or do nothing, so one touch can never confirm and start something else.
 static pet_action_t resolve_confirmation(pet_state_t *p, gesture_event_t event,
-                                         uint32_t current_epoch)
+                                         uint32_t current_epoch, int64_t now_ms)
 {
     if (event.kind != GESTURE_TAP && event.kind != GESTURE_DOUBLE_TAP) {
         return PET_ACTION_NONE;
     }
     if (p->confirmation.lease_epoch != current_epoch) {
-        p->confirmation.state = CONFIRMATION_CANCELLED;
+        pet_on_epoch_change(p, current_epoch, now_ms);
         return PET_ACTION_NONE;
     }
     // A press that began before the request (for example the one that opened
@@ -121,7 +131,14 @@ pet_action_t pet_on_gesture(pet_state_t *p, gesture_event_t event, uint32_t curr
                             int64_t now_ms)
 {
     const bool is_tap = event.kind == GESTURE_TAP || event.kind == GESTURE_DOUBLE_TAP;
-    expire_if_due(p, is_tap ? tap_decision_ms(event, now_ms) : now_ms);
+    const int64_t decision_ms = is_tap ? tap_decision_ms(event, now_ms) : now_ms;
+    expire_if_due(p, decision_ms);
+
+    // A gesture overlapping the cancelled window cannot fall through to study.
+    if (is_tap && event.press_start_ms < p->last_confirmation_cancel_ms &&
+        decision_ms > p->last_cancelled_confirmation_created_ms) {
+        return PET_ACTION_NONE;
+    }
 
     // Ending a hold always closes voice, even if a confirmation arrived meanwhile.
     if (event.kind == GESTURE_HOLD_END) {
@@ -133,7 +150,7 @@ pet_action_t pet_on_gesture(pet_state_t *p, gesture_event_t event, uint32_t curr
     }
 
     if (confirmation_pending(p)) {
-        return resolve_confirmation(p, event, current_epoch);
+        return resolve_confirmation(p, event, current_epoch, now_ms);
     }
 
     switch (event.kind) {
@@ -149,6 +166,9 @@ pet_action_t pet_on_gesture(pet_state_t *p, gesture_event_t event, uint32_t curr
         }
         return PET_ACTION_NONE;
     case GESTURE_TAP:
+        if (p->study.phase == STUDY_PAUSED && study_finish(&p->study, now_ms) == STUDY_OK) {
+            return PET_ACTION_STUDY_FINISHED;
+        }
         if (study_start(&p->study, p->default_study_ms, now_ms) == STUDY_OK) {
             return PET_ACTION_STUDY_STARTED;
         }
