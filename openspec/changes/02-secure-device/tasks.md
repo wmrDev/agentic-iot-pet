@@ -26,6 +26,7 @@
 - [ ] 3.2 Implementar o documentar el resultado solicitado y sus pruebas pertinentes.
   - Avance parcial de los pasos 1 y 2 del plan en el [PR #64](https://github.com/wmrDev/agentic-iot-pet/pull/64): cliente y simulador HTTPS con huella fijada, reintento exacto, secuencia persistente y recuperación de resultados inciertos. [Registro de verificación](../../../docs/pruebas/resultados/2026-11-30-t03-client-sim.md).
   - Avance parcial del paso 5: casos de expulsión del caché, autenticación, cambio de época y reinicio por HTTPS en CI y tarea `:simulator:conformance` para el banco. [Procedimiento](../../../docs/pruebas/T03-conformidad.md) y [registro](../../../docs/pruebas/resultados/2026-11-30-sim-conformance.md). Pendiente ejecutar contra la placa.
+  - Corrección D10 ([PR #67](https://github.com/wmrDev/agentic-iot-pet/pull/67)): ejemplos fijos de los rechazos, 401 uniforme también ante JSON inválido con credencial desconocida y caso de época anterior con ID y secuencia nuevos.
 - [ ] 3.3 Verificar: Android y Windows solicitan expresión y ven el estado confirmado; repetir en placa real, sin presentar simulación como hardware.
 - [ ] 3.4 Adjuntar evidencia y revisión cruzada antes de cerrar.
 

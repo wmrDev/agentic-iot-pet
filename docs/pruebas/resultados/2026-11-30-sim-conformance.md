@@ -2,7 +2,7 @@
 
 - **ID de prueba / tarea:** C2-D, paso 5 de T03 ([#6](https://github.com/wmrDev/agentic-iot-pet/issues/6)).
 - **Fecha, hora y responsable:** 30-11-2026, sesiones locales de las 19 y 20 h (America/Santiago). Codex CLI.
-- **Revisor:** Agente de revisión independiente. Resultado registrado en el PR.
+- **Revisor:** Claude Sonnet revisó `4246c5a` en solo lectura y solicitó cambios el 01-12-2026. [Revisión D10](https://github.com/wmrDev/agentic-iot-pet/pull/67#issuecomment-7311031162)
 - **Commit o revisión exacta:** Base inicial `23028fde1172cba8ed4228cbd615de5f60aefb96`. Primera fase con `ContractV1Test` en el árbol de trabajo antes de añadir el runner. Primera verificación en `296c51898daa540e1aa1290dd50d5bce0fb93411`. Repetición en `652e7019cb744a7045348f54914a5204e8b43b71`, que integra `origin/main` (`0744519`).
 - **Entorno:** Compilación local y pruebas JVM con el simulador HTTPS en proceso, sobre loopback. Reloj simulado para los cambios de expresión y reinicio del servidor con la misma identidad TLS.
 - **Hardware, sistema operativo y versiones:** Windows 11 compilación 26200, Microsoft OpenJDK 17.0.20.1, Gradle 8.13, Kotlin 2.2.21, SDK Android API 36. ESP-IDF 5.5.6 y Python 3.11.2 para las compilaciones.
@@ -34,7 +34,26 @@
 
 La primera activación de ESP-IDF falló por la variable heredada `MSYSTEM`. Se quitó solo del proceso de PowerShell y se activó de nuevo. Las compilaciones se confirmaron el 01-12-2026. No se ejecutaron pruebas Unity en la placa.
 
-Los cuatro jobs del [primer run de GitHub Actions del PR #67](https://github.com/wmrDev/agentic-iot-pet/actions/runs/46641929901) pasaron para el PR con punta `56cd940`, incluido Gradle con los casos del simulador HTTPS.
+Los cuatro jobs de [GitHub Actions para el head revisado en D10](https://github.com/wmrDev/agentic-iot-pet/actions/runs/46644635147) pasaron en `4246c5adc37a849b99826933df703e4e5465c911`, incluido Gradle con los casos del simulador HTTPS.
+
+## Corrección D10 del PR #67
+
+- **Fecha, hora y responsable:** 01-12-2026, sesión local de las 09 h (America/Santiago). Codex CLI.
+- **Revisión:** `713d2c4` integra `origin/main` en `eff27cc` (PR #66). La prueba de control usó esa base y las ejecuciones posteriores usaron el diff D10 de este registro. La revisión D10 citada arriba corresponde a `4246c5a`.
+- **Entorno y condiciones:** Windows 11, Microsoft OpenJDK 17.0.20.1 y Gradle 8.13. SDK local con `ANDROID_HOME`, HTTPS sobre loopback, identidad TLS y credenciales efímeras. No había destino de banco configurado.
+- **Resultado esperado:** Los casos nuevos detectan un cambio de formato en los rechazos. Restaurado el codificador, ambos conjuntos pasan con los JSON fijos y los estados HTTP del contrato. Una orden con JSON inválido y credencial desconocida recibe el mismo 401 sin estado ni eco del ID.
+
+  | Comando o procedimiento | Resultado observado |
+  | --- | --- |
+  | Renombrar temporalmente `code` a `error_code` solo en respuestas rechazadas de `ProtocolCodec.encodeReply`. Ejecutar `.\gradlew.bat :simulator:test --tests pet.simulator.ContractV1Test --console=plain` con el runner original. | Código 0, 5 pruebas sin fallos. El runner original aceptó el cambio. |
+  | Repetir la mutación con los ejemplos fijos y ejecutar `.\gradlew.bat :simulator:test --tests pet.simulator.ContractV1Test :shared:desktopTest --tests pet.protocol.ContractExamplesTest --continue --console=plain`. | Código 1. Fallaron los cuatro casos HTTPS que comprueban rechazos y la comprobación de ejemplos rechazados de escritorio. El cambio se restauró al terminar. |
+  | `.\gradlew.bat :simulator:test :shared:desktopTest --console=plain` con el codificador restaurado. | Código 0. Simulador: 11 pruebas. Escritorio compartido: 96 registradas, 1 omitida (`rejectsUnsupportedOperatingSystem` en Windows). Cero fallos y errores. |
+  | `.\gradlew.bat :androidApp:assembleDebug :desktopApp:compileKotlin :simulator:test :shared:desktopTest --console=plain` | Código 0. Gradle confirmó la compilación de Android y escritorio y reutilizó los resultados de pruebas. |
+  | `.\gradlew.bat :simulator:conformance --console=plain` sin configuración local. | Código 1 esperado. Indicó qué archivo configurar y enlazó el procedimiento de banco. |
+
+- **Estado y evidencia:** PASÓ EN SIMULADOR. XML JUnit en `simulator/build/test-results/test/` y `apps/shared/build/test-results/desktopTest/`. El rojo comprueba que los casos de conformidad detectan cambios del codificador aunque el servidor siga enviando los mismos estados HTTP.
+- **Pregunta abierta:** Si un reintento exacto sigue en caché pero llevaba una época anterior, ¿debe prevalecer `STALE_EPOCH` o puede responder `STALE_SEQUENCE`? `DeviceAuthority` consulta el caché antes de la secuencia y devuelve `STALE_EPOCH` en ese caso. Para el banco se usa una orden con ID y secuencia nuevos que declara la época anterior. El firmware de la base integrada aún carece de las rutas de control y órdenes de T03.
+- **Qué no demuestra esta prueba:** Respuesta en placa al JSON inválido, efectos físicos, espera de reinicio ni precedencia del reintento retenido en firmware.
 
 ## Pendiente en banco
 

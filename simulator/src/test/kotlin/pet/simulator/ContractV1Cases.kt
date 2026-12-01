@@ -9,9 +9,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import pet.protocol.ErrorCode
-import pet.protocol.ProtocolCodec
-import pet.protocol.Reply
 
 internal class ContractV1Cases(
     private val wire: ConformanceWire,
@@ -34,7 +31,7 @@ internal class ContractV1Cases(
         // Renew while filling the 64-entry cache so a slow bench still has a live lease at replay.
         repeat(64) { applied(RENEW, header(lease)) }
         check(state()["expression"] == JsonPrimitive("idle")) { "Expression did not expire before replay" }
-        rejected(original, ErrorCode.STALE_SEQUENCE)
+        rejected(original, "reply-stale-sequence.json")
         check(state()["expression"] == JsonPrimitive("idle")) { "Evicted replay changed the expression" }
         applied(RELEASE, header(lease))
     }
@@ -44,7 +41,7 @@ internal class ContractV1Cases(
         val lease = acquire()
         val original = command(lease)
         applied(COMMANDS, original)
-        val expected = Json.parseToJsonElement(ProtocolCodec.encodeReply(Reply(null, null, ErrorCode.UNAUTHENTICATED)))
+        val expected = example("reply-unauthenticated.json")
         for (bearer in listOf(null, foreignCredential, revokedCredential)) {
             val read = wire.request(STATE, bearer)
             val retry = wire.request(COMMANDS, bearer, original.toString())
@@ -52,19 +49,21 @@ internal class ContractV1Cases(
                 "Missing, foreign and revoked credentials must receive the same v1 HTTP 401 on reads and retries"
             }
         }
+        val invalid = wire.request(COMMANDS, foreignCredential, "{")
+        check(invalid.status == 401 && invalid.json == expected) {
+            "Unknown credentials must receive the same v1 HTTP 401 on invalid commands"
+        }
         applied(RELEASE, header(lease))
     }
 
     fun oldEpochIsRejected() {
         val old = acquire()
-        val cached = command(old)
-        applied(COMMANDS, cached)
+        applied(COMMANDS, command(old))
         applied(RELEASE, header(old))
         val current = acquire()
         check(current.boot == old.boot && current.epoch > old.epoch) { "Expected a newer lease on the same boot" }
         wait(1000)
-        rejected(cached, ErrorCode.STALE_EPOCH)
-        rejected(command(old), ErrorCode.STALE_EPOCH)
+        rejected(command(old), "reply-stale-epoch.json")
         val snapshot = state()
         check(snapshot["expression"] == JsonPrimitive("idle") && snapshot["lease_epoch"] == JsonPrimitive(current.epoch) &&
             snapshot["owner_client_id"] == JsonPrimitive(clientId)) {
@@ -86,8 +85,8 @@ internal class ContractV1Cases(
         }
         sequence = 0
         val current = acquire()
-        rejected(cached, ErrorCode.STALE_BOOT)
-        rejected(pending, ErrorCode.STALE_BOOT)
+        rejected(cached, "reply-stale-boot.json")
+        rejected(pending, "reply-stale-boot.json")
         val snapshot = state()
         check(snapshot["expression"] == JsonPrimitive("idle") && snapshot["owner_client_id"] == JsonPrimitive(clientId)) {
             "Old boot request changed the current state"
@@ -149,12 +148,12 @@ internal class ContractV1Cases(
         return checkNotNull(state)
     }
 
-    private fun rejected(body: JsonObject, code: ErrorCode) {
+    private fun rejected(body: JsonObject, file: String) {
         val response = wire.request(COMMANDS, credential, body.toString())
-        val requestId = (body.getValue("request_id") as JsonPrimitive).content
-        val expected = Json.parseToJsonElement(ProtocolCodec.encodeReply(Reply(requestId, null, code)))
-        check(response.status == code.httpStatus && response.json == expected) {
-            "Expected ${code.name} on $COMMANDS, received HTTP ${response.status}"
+        val fixture = example(file)
+        val expected = JsonObject(fixture + ("request_id" to body.getValue("request_id")))
+        check(response.status == 409 && response.json == expected) {
+            "Expected HTTP 409 and ${fixture.getValue("code")} on $COMMANDS, received HTTP ${response.status}"
         }
     }
 
@@ -175,8 +174,10 @@ internal class ContractV1Cases(
         const val ACQUIRE = "/v1/control/acquire"
         const val RENEW = "/v1/control/renew"
         const val RELEASE = "/v1/control/release"
-        val expressionExample = Json.parseToJsonElement(
-            checkNotNull(ContractV1Cases::class.java.getResource("/command-expression.json")).readText(),
+        val expressionExample = example("command-expression.json")
+
+        fun example(file: String): JsonObject = Json.parseToJsonElement(
+            checkNotNull(ContractV1Cases::class.java.getResource("/$file")).readText(),
         ) as JsonObject
     }
 }

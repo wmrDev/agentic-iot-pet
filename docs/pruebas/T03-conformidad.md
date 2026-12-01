@@ -20,9 +20,9 @@
 
 | Caso | Resultado esperado |
 | --- | --- |
-| `evictedRetryIsStale` | Tras 64 renovaciones nuevas, el reintento exacto devuelve `409 STALE_SEQUENCE` y la expresión sigue en `idle`. |
-| `foreignAndRevokedCredentialsGetUniform401` | Credencial ausente, ajena al destino y revocada devuelven el mismo `401 UNAUTHENTICATED` v1 en consulta y reintento, sin estado ni eco del ID. |
-| `oldEpochIsRejected` | Tras liberar y adquirir otra vez en el mismo arranque, tanto la solicitud retenida como una nueva con la época anterior devuelven `409 STALE_EPOCH`. |
-| `restartInvalidatesLeaseAndPendingOperations` | El arranque nuevo parte sin permiso ni expresión temporal. Tras adquirir otra vez, la orden antigua retenida y la que quedó sin enviar devuelven `409 STALE_BOOT`. |
+| `evictedRetryIsStale` | Tras 64 renovaciones nuevas, el reintento exacto devuelve [`409 STALE_SEQUENCE`](../../contracts/examples/reply-stale-sequence.json) y la expresión sigue en `idle`. |
+| `foreignAndRevokedCredentialsGetUniform401` | Credencial ausente, ajena al destino y revocada devuelven el mismo [`401 UNAUTHENTICATED`](../../contracts/examples/reply-unauthenticated.json) en consulta y reintento. Una orden con JSON inválido y credencial ajena al destino recibe el mismo 401, sin estado ni eco del ID. |
+| `oldEpochIsRejected` | Tras liberar y adquirir otra vez en el mismo arranque, una orden con ID y secuencia nuevos y la época anterior devuelve [`409 STALE_EPOCH`](../../contracts/examples/reply-stale-epoch.json). |
+| `restartInvalidatesLeaseAndPendingOperations` | El arranque nuevo parte sin permiso ni expresión temporal. Tras adquirir otra vez, la orden antigua retenida y la que quedó sin enviar devuelven [`409 STALE_BOOT`](../../contracts/examples/reply-stale-boot.json). |
 
 La identidad se verifica por SPKI según D12. La prueba usa credenciales de banco y envía órdenes reales de expresión y control al destino indicado. Una credencial registrada en la placa con un `client_id` distinto en el cuerpo corresponde a `403 CLIENT_MISMATCH` en el contrato v1.

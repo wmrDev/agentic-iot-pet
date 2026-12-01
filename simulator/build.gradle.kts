@@ -16,7 +16,9 @@ dependencies {
 }
 
 tasks.processTestResources {
-    from(rootProject.layout.projectDirectory.file("contracts/examples/command-expression.json"))
+    from(rootProject.layout.projectDirectory.dir("contracts/examples")) {
+        include("command-expression.json", "reply-stale-*.json", "reply-unauthenticated.json")
+    }
 }
 
 tasks.test {
