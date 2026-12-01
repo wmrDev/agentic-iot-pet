@@ -5,6 +5,7 @@
 #include "audio.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "events.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -66,7 +67,7 @@ static void request_session_marker(bool active)
 
 static void record_study_change(int64_t now)
 {
-    telemetry_add_event(&s_telemetry, now, TELEMETRY_EVENT_STUDY_CHANGED, s_pet.study.phase);
+    events_record(now, TELEMETRY_EVENT_STUDY_CHANGED, s_pet.study.phase);
     ESP_LOGI(TAG, "study session=%" PRIu32 " phase=%d elapsed=%" PRIu32 " ms target=%" PRIu32
                   " ms",
              s_pet.study.session_id, (int)s_pet.study.phase,
@@ -92,8 +93,8 @@ static void handle_action(pet_action_t action, int64_t now)
         audio_play(SOUND_TOUCH);
         break;
     case PET_ACTION_CONFIRM:
-        telemetry_add_event(&s_telemetry, now, TELEMETRY_EVENT_CONFIRMATION,
-                            s_pet.confirmation.operation_id);
+        events_record(now, TELEMETRY_EVENT_CONFIRMATION,
+                      s_pet.confirmation.operation_id);
         audio_play(SOUND_CONFIRM);
         break;
     case PET_ACTION_VOICE_REQUEST:
@@ -146,6 +147,7 @@ static void pet_task(void *arg)
     (void)arg;
     load_settings();
     telemetry_init(&s_telemetry);
+    events_attach(&s_telemetry);
     pet_init(&s_pet, s_settings.study_default_ms);
 
     s_session_marker_queue = xQueueCreate(1, sizeof(bool));
@@ -204,7 +206,7 @@ static void pet_task(void *arg)
             pressed = pairing_filter_touch(&s_gestures, pressed, pairing_pending, now);
             const gesture_event_t gesture = gesture_update(&s_gestures, pressed, now);
             if (gesture.kind != GESTURE_NONE) {
-                telemetry_add_event(&s_telemetry, now, TELEMETRY_EVENT_TOUCH, gesture.kind);
+                events_record(now, TELEMETRY_EVENT_TOUCH, gesture.kind);
                 if (!pairing_pending || gesture.kind == GESTURE_HOLD_END) {
                     handle_action(pet_on_gesture(&s_pet, gesture, LOCAL_EPOCH, now), now);
                 }
@@ -218,8 +220,8 @@ static void pet_task(void *arg)
         if (sensors_take_sound_level(&level)) {
             last_level = level;
             if (sound_update(&s_sound, level, now)) {
-                telemetry_add_event(&s_telemetry, now, TELEMETRY_EVENT_SOUND_REACTION,
-                                    (uint32_t)(level * 1000.0f));
+                events_record(now, TELEMETRY_EVENT_SOUND_REACTION,
+                              (uint32_t)(level * 1000.0f));
                 if (pet_sound_reaction_alerts(&s_pet)) {
                     audio_play(SOUND_ALERT);
                 }

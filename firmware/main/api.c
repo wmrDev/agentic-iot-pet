@@ -1,6 +1,7 @@
 #include "api.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -9,6 +10,7 @@
 #include "esp_https_server.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "events.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "lwip/sockets.h"
@@ -364,6 +366,55 @@ static esp_err_t handle_registered(httpd_req_t *req)
     return handle_route(req, (api_route_t)(uintptr_t)req->user_ctx);
 }
 
+static esp_err_t handle_events(httpd_req_t *req)
+{
+    char auth[sizeof(BEARER_PREFIX) + CREDENTIAL_LENGTH] = "";
+    const bool authorized = credentials_authenticate(bearer_token(header(req, "Authorization", auth, sizeof(auth))));
+    mbedtls_platform_zeroize(auth, sizeof(auth));
+    char rejection[API_REPLY_SIZE];
+    if (!authorized) {
+        api_state_reply(false, NULL, 0, rejection);
+        return send_json(req, 401, rejection, true);
+    }
+
+    char media[64];
+    int status = transport_status(API_STATE, header(req, "Content-Type", media, sizeof(media)), req->content_len);
+    if (!status && (req->content_len || header(req, "Transfer-Encoding", media, sizeof(media)))) {
+        status = 400;
+    }
+    if (status) {
+        transport_error(API_STATE, status, rejection);
+        return send_json(req, status, rejection, true);
+    }
+
+    char query[EVENT_QUERY_SIZE];
+    const char *raw = strchr(req->uri, '?');
+    if (raw && httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK) {
+        transport_error(API_STATE, 400, rejection);
+        return send_json(req, 400, rejection, false);
+    }
+    event_page_t page;
+    status = events_read(s_identity->boot_id, raw ? query : NULL, &page);
+    if (status == 400) {
+        transport_error(API_STATE, status, rejection);
+        return send_json(req, status, rejection, false);
+    }
+    if (status == 409) {
+        strcpy(rejection, REJECTION "\"STALE_BOOT\"}");
+        return send_json(req, status, rejection, false);
+    }
+
+    char *reply = malloc(EVENT_REPLY_SIZE);
+    if (!reply || !events_format(s_identity->boot_id, &page, reply)) {
+        free(reply);
+        strcpy(rejection, REJECTION "\"INTERNAL_ERROR\"}");
+        return send_json(req, 500, rejection, true);
+    }
+    esp_err_t err = send_json(req, status, reply, false);
+    free(reply);
+    return err;
+}
+
 static esp_err_t handle_unknown(httpd_req_t *req, httpd_err_code_t error)
 {
     return handle_route(req, error == HTTPD_405_METHOD_NOT_ALLOWED ? API_WRONG_METHOD : API_UNKNOWN);
@@ -386,6 +437,7 @@ esp_err_t api_start(const device_identity_t *identity)
     static const httpd_uri_t routes[] = {
         { .uri = "/v1/state", .method = HTTP_GET, .handler = handle_registered,
           .user_ctx = (void *)API_STATE },
+        { .uri = "/v1/events", .method = HTTP_GET, .handler = handle_events },
         { .uri = "/v1/control/acquire", .method = HTTP_POST, .handler = handle_registered,
           .user_ctx = (void *)API_ACQUIRE },
         { .uri = "/v1/control/renew", .method = HTTP_POST, .handler = handle_registered,

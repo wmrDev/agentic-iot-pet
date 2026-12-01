@@ -56,10 +56,14 @@ internal class ConformanceWire(private val origin: URI, spki: String) {
 
     internal class Response(val status: Int, val json: JsonObject)
 
-    fun request(path: String, credential: String?, body: String? = null): Response {
+    fun request(
+        path: String, credential: String?, body: String? = null,
+        mediaType: String? = if (body != null) "application/json" else null,
+    ): Response {
         val request = HttpRequest.newBuilder(origin.resolve(path)).header("Accept", "application/json")
         credential?.let { request.header("Authorization", "Bearer $it") }
-        if (body != null) request.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body))
+        mediaType?.let { request.header("Content-Type", it) }
+        if (body != null) request.POST(HttpRequest.BodyPublishers.ofString(body))
         val bytes = ByteArrayOutputStream()
         val exchange = http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofByteArrayConsumer { chunk ->
             chunk.ifPresent {

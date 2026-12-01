@@ -38,7 +38,7 @@ typedef struct {
     uint32_t sample_next_seq;
     uint32_t samples_dropped;
     telemetry_event_t events[TELEMETRY_EVENT_CAPACITY];
-    uint32_t event_next_seq;
+    uint64_t event_next_seq;
     uint32_t events_dropped;
 } telemetry_t;
 
@@ -54,9 +54,8 @@ uint32_t telemetry_add_event(telemetry_t *t, int64_t uptime_ms, telemetry_event_
 uint32_t telemetry_first_sample_seq(const telemetry_t *t);
 uint32_t telemetry_first_event_seq(const telemetry_t *t);
 
-// A cursor is valid from 0 up to the last issued sequence. A larger one
-// (including UINT32_MAX) was never issued in this boot: the API must reject
-// it with INVALID_MESSAGE instead of reading.
+// A cursor is valid from 0 up to the last issued sequence. The API must
+// reject a cursor that has not been issued in this boot.
 bool telemetry_sample_cursor_valid(const telemetry_t *t, uint32_t after_seq);
 bool telemetry_event_cursor_valid(const telemetry_t *t, uint32_t after_seq);
 

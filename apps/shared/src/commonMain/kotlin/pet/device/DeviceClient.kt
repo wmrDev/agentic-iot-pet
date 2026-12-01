@@ -5,6 +5,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import pet.history.EventPage
+import pet.history.SyncCursor
 import pet.pairing.PairedDevice
 import pet.protocol.Command
 import pet.protocol.ControlAction
@@ -28,6 +30,7 @@ interface DeviceClient {
     suspend fun release(): Reply
     suspend fun setExpression(expression: Expression, durationMs: Int): Reply
     suspend fun revokeSelf()
+    suspend fun syncAfter(cursor: SyncCursor?): EventPage = throw DeviceClientException(DeviceFailure.INVALID_COMMAND)
 }
 
 /** Keep one client per pairing. [store] must hold the pairing identity and credential from T02. */
@@ -77,6 +80,7 @@ internal class ProtocolDeviceClient(
     private var pending: Pending? = null
 
     override suspend fun state(): DeviceState = mutex.withLock { readState() }
+    override suspend fun syncAfter(cursor: SyncCursor?): EventPage = pet.sync.syncAfter(cursor, exchange)
     override suspend fun acquire(): Reply = checkNotNull(mutate(Operation.Control(ControlAction.ACQUIRE)))
     override suspend fun renew(): Reply = checkNotNull(mutate(Operation.Control(ControlAction.RENEW)))
     override suspend fun release(): Reply = checkNotNull(mutate(Operation.Control(ControlAction.RELEASE)))
