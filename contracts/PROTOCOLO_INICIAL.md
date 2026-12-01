@@ -81,6 +81,7 @@ La secuencia y el cache se serializan con la aplicación de efectos. El cache pu
 | 409 | `LEASE_EXPIRED` | El permiso ya no es válido |
 | 413 | `MESSAGE_TOO_LARGE` | Petición supera el límite |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | No es JSON UTF-8 admitido |
+| 500 | `STORAGE_FAILED` | No se pudo reservar el registro de control del cliente. La solicitud no se aplica. Para altas y revocaciones, ver [Emparejamiento](EMPAREJAMIENTO.md). |
 
 El rechazo de `Content-Type` incorrecto o de bytes UTF-8 inválidos (415) corresponde a la capa de transporte de T02/T03, antes de entregar texto a `ProtocolCodec`. T01 recibe cadenas ya decodificadas y no cubre ese caso.
 

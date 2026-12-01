@@ -16,11 +16,6 @@ void display_queue_deinit(void)
     s_queue = NULL;
 }
 
-bool display_available(void)
-{
-    return s_queue != NULL;
-}
-
 void display_publish(display_frame_t frame)
 {
     if (s_queue) {

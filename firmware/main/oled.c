@@ -174,7 +174,7 @@ void oled_start(void)
         err = init_panel(dev);
     }
     if (err == ESP_OK && display_queue_init()) {
-        if (xTaskCreate(oled_task, "pet_oled", 3072, dev, 2, NULL) == pdPASS) {
+        if (xTaskCreate(oled_task, "pet_oled", 4096, dev, 2, NULL) == pdPASS) {
             return;
         }
         display_queue_deinit();

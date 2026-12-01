@@ -19,7 +19,6 @@ typedef struct {
 
 bool display_queue_init(void);
 void display_queue_deinit(void);
-bool display_available(void);
 void display_publish(display_frame_t frame);
 bool display_take(display_frame_t *frame, TickType_t timeout);
 expression_t display_expression_at(const display_frame_t *frame, int64_t now_ms);

@@ -6,7 +6,6 @@
 
 #include "authority.h"
 #include "credentials.h"
-#include "display.h"
 #include "esp_https_server.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -352,9 +351,6 @@ static esp_err_t handle_route(httpd_req_t *req, api_route_t route)
         bool has_host = route == API_OFFERS && net_host(host);
         status = api_process(route, identity, has_host ? host : NULL, authorization, content_type,
                              body, req->content_len, reply);
-    }
-    if (route == API_COMMANDS && status == 200 && !display_available()) {
-        httpd_resp_set_hdr(req, "X-Pet-Display", "unavailable");
     }
     esp_err_t err = send_json(req, status, reply, close);
     mbedtls_platform_zeroize(auth, sizeof(auth));

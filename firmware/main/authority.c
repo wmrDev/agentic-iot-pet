@@ -147,6 +147,10 @@ static result_t decode(api_route_t route, const char *body, size_t len, const ch
     }
     result_t result = INVALID_MESSAGE;
     const char *id = string(root, "request_id");
+    const bool valid_id = identity_uuid_valid(id);
+    if (valid_id) {
+        strcpy(request->id, id);
+    }
     const char *client = string(root, "client_id");
     const char *boot = string(root, "boot_id");
     request->route = route;
@@ -156,11 +160,10 @@ static result_t decode(api_route_t route, const char *body, size_t len, const ch
     // The expected field count plus typed lookups rejects both extras and duplicates.
     const int fields = route == API_COMMANDS ? 8 : route == API_ACQUIRE ? 5 : 6;
     if (cJSON_IsObject(root) && end == body + len && cJSON_GetArraySize(root) == fields &&
-        integer(root, "version") == 1 && identity_uuid_valid(id) &&
+        integer(root, "version") == 1 && valid_id &&
         identity_uuid_valid(client) && identity_uuid_valid(boot) && request->sequence > 0 &&
         (route == API_ACQUIRE || request->epoch > 0) &&
         (route != API_COMMANDS || read_expression(root, request))) {
-        strcpy(request->id, id);
         result = strcmp(client, principal) != 0 ? CLIENT_MISMATCH :
                  strcmp(boot, boot_id) != 0 ? STALE_BOOT : APPLIED;
     }
