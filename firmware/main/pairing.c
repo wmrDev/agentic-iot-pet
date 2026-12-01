@@ -1,5 +1,6 @@
 #include "pairing.h"
 
+#include <stdatomic.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
@@ -88,6 +89,7 @@ static uint32_t s_usb_serial;
 static reservation_t s_pair;
 static uint32_t s_final_at;
 static touch_t s_touch;
+static atomic_bool s_touch_waiting;
 static history_t s_history[CLIENT_LIMIT];
 static int64_t s_physical_press_ms = -1;
 
@@ -161,6 +163,7 @@ static void unlock(void)
             esp_timer_start_once(s_cleanup_timer, (uint64_t)delay * 1000);
         }
     }
+    atomic_store(&s_touch_waiting, s_touch.type != TOUCH_NONE);
     xSemaphoreGive(s_lock);
 }
 
@@ -308,7 +311,7 @@ static const char *revoke_client(const char *target, cached_reply_t *result)
     if (err != ESP_OK) {
         return err == ESP_ERR_NOT_FOUND ? "UNKNOWN_CLIENT" : "STORAGE_FAILED";
     }
-    authority_revoke(target);
+    authority_revoke(target, authority_now_ms());
     result->revocation.state = authority_snapshot(authority_now_ms(), result->revocation.owner);
     for (size_t i = 0; i < CLIENT_LIMIT; ++i) {
         if (strcmp(s_history[i].id, target) == 0) {
@@ -329,9 +332,12 @@ bool pairing_touch_pending(void)
     if (!s_lock) {
         return false;
     }
-    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (xSemaphoreTake(s_lock, 0) != pdTRUE) {
+        return atomic_load(&s_touch_waiting);
+    }
     refresh(s_clock());
     bool pending = s_touch.type != TOUCH_NONE;
+    atomic_store(&s_touch_waiting, pending);
     xSemaphoreGive(s_lock);
     return pending;
 }
@@ -503,7 +509,7 @@ static int pair_request(const device_identity_t *identity, const cJSON *root, co
         code = "STORAGE_FAILED";
     } else if (count >= CLIENT_LIMIT) {
         code = "CLIENT_LIMIT_REACHED";
-    } else if (s_touch.type != TOUCH_NONE) {
+    } else if (s_touch.type != TOUCH_NONE || pet_app_confirmation_pending(authority_now_ms())) {
         code = "CONFIRMATION_BUSY";
     }
     if (!code) {
@@ -633,7 +639,7 @@ static int managed_request(api_route_t route, const device_identity_t *identity,
         }
         if (!found) {
             result.code = "UNKNOWN_CLIENT";
-        } else if (s_touch.type != TOUCH_NONE) {
+        } else if (s_touch.type != TOUCH_NONE || pet_app_confirmation_pending(authority_now_ms())) {
             result.code = "CONFIRMATION_BUSY";
         } else {
             s_touch = (touch_t){.type = TOUCH_REVOKE, .reserved_at = now,
@@ -678,7 +684,8 @@ int pairing_process(api_route_t route, const device_identity_t *identity, const 
     if (route != API_PAIR && !credentials_identify(bearer, principal)) {
         status = reject(route, NULL, 401, "UNAUTHENTICATED", reply);
     } else if (api_authority_route(route)) {
-        status = authority_process(route, identity->boot_id, principal, authority_now_ms, body, len, reply);
+        status = authority_process(route, identity->boot_id, principal, s_touch.type != TOUCH_NONE,
+                                   authority_now_ms, body, len, reply);
     } else if (route == API_CLIENTS) {
         status = list_clients(principal, reply);
     } else {

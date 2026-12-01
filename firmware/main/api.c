@@ -6,6 +6,7 @@
 #include <strings.h>
 
 #include "authority.h"
+#include "cJSON.h"
 #include "credentials.h"
 #include "esp_https_server.h"
 #include "esp_log.h"
@@ -17,6 +18,7 @@
 #include "mbedtls/platform_util.h"
 #include "net.h"
 #include "pairing.h"
+#include "settings.h"
 
 #define BODY_TIMEOUT_US 3000000
 #define BEARER_PREFIX "Bearer "
@@ -56,12 +58,61 @@ static bool digit(char byte)
     return byte >= '0' && byte <= '9';
 }
 
+static bool number_token(const char *body, size_t len, size_t *cursor, bool *noninteger)
+{
+    size_t i = *cursor;
+    *noninteger = body[i] == '-';
+    i += *noninteger;
+    if (i == len || !digit(body[i]) ||
+        (body[i] == '0' && i + 1 < len && digit(body[i + 1]))) {
+        return false;
+    }
+    while (i < len && digit(body[i])) {
+        ++i;
+    }
+    if (i < len && body[i] == '.') {
+        *noninteger = true;
+        if (++i == len || !digit(body[i])) {
+            return false;
+        }
+        while (i < len && digit(body[i])) {
+            ++i;
+        }
+    }
+    if (i < len && (body[i] == 'e' || body[i] == 'E')) {
+        *noninteger = true;
+        ++i;
+        if (i < len && (body[i] == '+' || body[i] == '-')) {
+            ++i;
+        }
+        if (i == len || !digit(body[i])) {
+            return false;
+        }
+        while (i < len && digit(body[i])) {
+            ++i;
+        }
+    }
+    *cursor = i - 1;
+    return true;
+}
+
+static bool ratio_key(const char *key, size_t len)
+{
+    cJSON *item = cJSON_ParseWithLength(key, len);
+    const char *name = cJSON_GetStringValue(item);
+    const bool valid = name &&
+                       (strcmp(name, "sound_threshold") == 0 || strcmp(name, "sound_hysteresis") == 0);
+    cJSON_Delete(item);
+    return valid;
+}
+
 // cJSON decodes numbers as doubles. Check the wire tokens before that loses their spelling.
 bool api_json_objects(const char *body, size_t len, unsigned max_depth)
 {
     bool quoted = false;
     bool object = false;
     unsigned depth = 0;
+    size_t string_start = 0, string_end = 0, key_start = 0, key_end = 0;
     for (size_t i = 0; i < len; ++i) {
         const unsigned char byte = body[i];
         if (quoted) {
@@ -83,9 +134,11 @@ bool api_json_objects(const char *body, size_t len, unsigned max_depth)
                 }
             } else if (byte == '"') {
                 quoted = false;
+                string_end = i + 1;
             }
         } else if (byte == '"') {
             quoted = true;
+            string_start = i;
         } else if (byte == '{') {
             if ((object && !depth) || ++depth > max_depth) {
                 return false;
@@ -96,14 +149,23 @@ bool api_json_objects(const char *body, size_t len, unsigned max_depth)
                 return false;
             }
             --depth;
-        } else if (digit(byte)) {
-            if (byte == '0' && i + 1 < len && digit(body[i + 1])) {
+        } else if (byte == ':') {
+            key_start = string_start;
+            key_end = string_end;
+        } else if (digit(byte) || byte == '-') {
+            bool noninteger;
+            if (!number_token(body, len, &i, &noninteger) ||
+                (noninteger && (depth != 2 || key_end <= key_start ||
+                                !ratio_key(body + key_start, key_end - key_start)))) {
                 return false;
             }
-            while (i + 1 < len && digit(body[i + 1])) {
-                ++i;
-            }
-        } else if (!byte || !strchr(" \t\r\n:,", byte)) {
+        } else if (depth == 2 && len - i >= 4 && memcmp(body + i, "true", 4) == 0) {
+            i += 3;
+        } else if (depth == 2 && len - i >= 5 && memcmp(body + i, "false", 5) == 0) {
+            i += 4;
+        } else if (depth == 2 && len - i >= 4 && memcmp(body + i, "null", 4) == 0) {
+            i += 3;
+        } else if (!byte || !strchr(" \t\r\n,", byte)) {
             return false;
         }
     }
@@ -123,7 +185,8 @@ const char *api_state_reply(bool authenticated, const char *boot_id, int64_t upt
         return "401 Unauthorized";
     }
     authority_format_state(body, API_STATE_BODY_SIZE, boot_id, NULL,
-                           (authority_snapshot_t){.uptime_ms = uptime_ms});
+                           (authority_snapshot_t){.uptime_ms = uptime_ms,
+                               .pet.sound_threshold = settings_defaults().sound_threshold});
     return "200 OK";
 }
 

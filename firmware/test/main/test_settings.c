@@ -18,7 +18,6 @@ static QueueHandle_t observed_markers;
 static unsigned sounds_played;
 static sound_id_t last_sound;
 static bool fail_marker_queue;
-static unsigned pet_task_stops;
 
 static QueueHandle_t create_test_queue(UBaseType_t length, UBaseType_t item_size)
 {
@@ -45,12 +44,6 @@ static esp_err_t reject_marker_restore(bool *active)
     return ESP_FAIL;
 }
 
-static void observe_pet_task_stop(TaskHandle_t task)
-{
-    TEST_ASSERT_NULL(task);
-    ++pet_task_stops;
-}
-
 static esp_err_t observe_marker_write(bool active)
 {
     ++marker_writes;
@@ -72,6 +65,16 @@ static bool observe_sound(sound_id_t sound)
 }
 
 // Exercise the real app dispatcher with spies at the hardware boundaries.
+#define pet_app_init marker_fixture_init
+#define pet_app_start marker_fixture_start
+#define pet_app_lock marker_fixture_lock
+#define pet_app_unlock marker_fixture_unlock
+#define pet_app_confirmation_pending marker_fixture_pending
+#define pet_app_set_lease marker_fixture_set_lease
+#define pet_app_snapshot marker_fixture_snapshot
+#define pet_app_apply marker_fixture_apply
+#define pet_app_gesture marker_fixture_gesture
+#define pet_app_touch marker_fixture_touch
 #define settings_set_session_marker observe_marker_write
 #define settings_get_session_marker reject_marker_restore
 #define audio_play observe_sound
@@ -79,32 +82,39 @@ static bool observe_sound(sound_id_t sound)
 #undef xQueueCreate
 #define xQueueCreate(length, item_size) create_test_queue(length, item_size)
 #define xTaskCreate fail_marker_task_creation
-#define vTaskDelete observe_pet_task_stop
 #include "../../main/pet_app.c"
-#undef vTaskDelete
 #undef xTaskCreate
 #undef xQueueCreate
 #undef sensors_set_led
 #undef audio_play
 #undef settings_get_session_marker
 #undef settings_set_session_marker
+#undef pet_app_touch
+#undef pet_app_gesture
+#undef pet_app_apply
+#undef pet_app_snapshot
+#undef pet_app_set_lease
+#undef pet_app_confirmation_pending
+#undef pet_app_unlock
+#undef pet_app_lock
+#undef pet_app_start
+#undef pet_app_init
 
 static void test_pet_does_not_start_without_marker_queue(void)
 {
-    pet_task_stops = 0;
     fail_marker_queue = true;
-    pet_task(NULL);
+    esp_err_t result = marker_fixture_init();
     fail_marker_queue = false;
-    TEST_ASSERT_EQUAL_UINT(1, pet_task_stops);
+    TEST_ASSERT_EQUAL(ESP_ERR_NO_MEM, result);
+    TEST_ASSERT_NULL(s_pet_lock);
 }
 
 static void test_pet_does_not_start_without_marker_task(void)
 {
     fail_marker_queue = false;
-    pet_task_stops = 0;
-    pet_task(NULL);
+    TEST_ASSERT_EQUAL(ESP_ERR_NO_MEM, marker_fixture_init());
     TEST_ASSERT_NULL(s_session_marker_queue);
-    TEST_ASSERT_EQUAL_UINT(1, pet_task_stops);
+    TEST_ASSERT_NULL(s_pet_lock);
 }
 
 static void test_paused_tap_finishes_with_close_effects(void)

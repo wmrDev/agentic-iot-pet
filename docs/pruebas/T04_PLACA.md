@@ -87,3 +87,12 @@ Medir el tiempo entre el fin del sonido y la siguiente reacción posible. Si 200
 ## Qué no demuestran estas pruebas
 
 Órdenes desde Android o Windows (P03 completo, T03), confirmación de una operación real de la app (P12 completo), recuperación de telemetría por la red (P16, T05) ni consumo (E10 de EVA_02).
+## Órdenes HTTPS y confirmación TTP223
+
+**NO EJECUTADO.** Usar un cliente emparejado que acepte el estado ampliado de T04, con huella fijada. Registrar la revisión y las condiciones de banco.
+
+1. Adquirir permiso y ejecutar inicio, pausa, reanudación y fin. Consultar estado y eventos. Cortar la red durante una sesión, restablecerla y verificar que el temporizador siguió avanzando. En pausa, un toque breve debe producir el mismo cierre que la orden.
+2. Enviar una configuración con umbral y volumen. Verificar HTTP 202, LED intermitente y estado sin cambios. Mantener el permiso con renovaciones, tocar y consultar el resultado aplicado. Repetir la petición con el mismo ID y comprobar que no hay un segundo evento de configuración. Reiniciar y verificar que se conserva el umbral. Probar un par umbral/histéresis inválido que incluya otro cambio y comprobar que no se aplica ningún campo.
+3. Pedir aviso manual, dejar vencer el permiso sin renovar y consultar la confirmación cancelada. Repetir con liberación explícita. Mantener el dedo apoyado desde antes de la caducidad y soltarlo después. No debe iniciarse una sesión ni activarse el aviso. Verificar también exclusión con una confirmación de emparejamiento.
+4. Confirmar un aviso manual y volver a automático con otro toque. Verificar señal física, nivel relativo en el estado y recuperación por cursor de los eventos. Validar el INMP441 y el MAX98357A en el montaje y comprobar que la reproducción no provoca un bucle de reacción.
+5. Medir el ciclo alrededor de las escrituras de NVS y los mínimos de pila libre en la tarea de la mascota, los escritores y HTTPS durante una consulta de eventos. Registrar las observaciones en la ficha de resultados de banco.

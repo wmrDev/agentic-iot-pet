@@ -1,5 +1,6 @@
 #include "audio.h"
 
+#include <stdatomic.h>
 #include <string.h>
 
 #include "driver/i2s_std.h"
@@ -20,9 +21,8 @@ static const char *const TAG = "PET_AUDIO";
 static i2s_chan_handle_t s_tx;
 static QueueHandle_t s_requests;
 static QueueHandle_t s_events;
-static volatile uint8_t s_volume_pct = 30;
-static volatile bool s_muted;
-static bool s_available;
+static atomic_uint s_gain_pct = 30;
+static atomic_bool s_available;
 
 static int64_t now_ms(void)
 {
@@ -80,7 +80,10 @@ static void audio_task(void *arg)
     sound_id_t sound;
     for (;;) {
         if (xQueueReceive(s_requests, &sound, portMAX_DELAY) == pdTRUE && sound < SOUND_COUNT) {
-            play(&sound_pcm_table[sound], s_volume_pct);
+            const unsigned gain = atomic_load(&s_gain_pct);
+            if (gain) {
+                play(&sound_pcm_table[sound], gain);
+            }
         }
     }
 }
@@ -126,19 +129,18 @@ bool audio_init(void)
         xTaskCreate(audio_task, "pet_audio", 3072, NULL, 4, NULL) != pdPASS) {
         return false;
     }
-    s_available = true;
+    atomic_store(&s_available, true);
     return true;
 }
 
 void audio_set_output(uint8_t volume_pct, bool muted)
 {
-    s_volume_pct = volume_pct > 100 ? 100 : volume_pct;
-    s_muted = muted;
+    atomic_store(&s_gain_pct, muted ? 0 : volume_pct > 100 ? 100 : volume_pct);
 }
 
 bool audio_play(sound_id_t sound)
 {
-    if (!s_available || s_muted || s_volume_pct == 0 || sound >= SOUND_COUNT) {
+    if (!atomic_load(&s_available) || !atomic_load(&s_gain_pct) || sound >= SOUND_COUNT) {
         return false;
     }
     return xQueueSend(s_requests, &sound, 0) == pdTRUE;
@@ -146,5 +148,5 @@ bool audio_play(sound_id_t sound)
 
 bool audio_take_event(audio_event_t *event)
 {
-    return s_available && xQueueReceive(s_events, event, 0) == pdTRUE;
+    return atomic_load(&s_available) && xQueueReceive(s_events, event, 0) == pdTRUE;
 }

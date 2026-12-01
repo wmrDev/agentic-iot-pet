@@ -11,6 +11,7 @@ idf_component_register(SRCS "test_pet_state.c"
                             "../../main/study_session.c"
                             "../../main/gestures.c"
                             "../../main/pet_state.c"
+                            "../../main/pet_app.c"
                             "../../main/sound_reaction.c"
                             "../../main/telemetry.c"
                             "../../main/events.c"
@@ -31,6 +32,11 @@ idf_component_register(SRCS "test_pet_state.c"
 
 # Preserve the existing Unity runner and execute this suite after it.
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=app_main")
+foreach(symbol httpd_ssl_start httpd_register_uri_handler httpd_register_err_handler
+               httpd_req_get_hdr_value_str httpd_req_get_url_query_str httpd_resp_set_status
+               httpd_resp_set_type httpd_resp_set_hdr httpd_resp_send)
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=${symbol}")
+endforeach()
 
 target_compile_definitions(${COMPONENT_LIB} PRIVATE PET_SECURE_NVS=\"nvs\")
 
