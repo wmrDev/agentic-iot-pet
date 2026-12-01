@@ -14,6 +14,16 @@ menu "Pet hardware"
         range -1 48
         default -1
 
+    config PET_OLED_SDA_GPIO
+        int "SH1106 I2C SDA GPIO"
+        range -1 48
+        default -1
+
+    config PET_OLED_SCL_GPIO
+        int "SH1106 I2C SCL GPIO"
+        range -1 48
+        default -1
+
     config PET_MIC_BCLK_GPIO
         int "INMP441 SCK / BCLK GPIO"
         range -1 48
