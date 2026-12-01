@@ -30,6 +30,7 @@
 ## 4. T06 Descubrimiento y relevo Android/Windows
 - [ ] 4.1 Revisar contrato, dependencias y alcance del issue [#11](https://github.com/WaltherMoraRivera/agentic-iot-pet/issues/11).
 - [ ] 4.2 Implementar o documentar el resultado solicitado y sus pruebas pertinentes.
+  - [x] C3-C: recuperar el enlace HTTPS con huella fijada, dirección manual verificada y estado visible en Android y Windows. El [registro de reconexión](../../../docs/pruebas/resultados/2026-11-30-reconexion.md) cubre el tramo de #11 y #28. El banco, el descubrimiento y el relevo siguen pendientes.
 - [ ] 4.3 Verificar: Windows toma control autorizado y Android lo recupera tras suspensión/corte; nunca dos centros; salida abrupta marca contabilidad incierta.
 - [ ] 4.4 Adjuntar evidencia y revisión cruzada antes de cerrar.
 

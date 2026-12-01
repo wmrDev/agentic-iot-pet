@@ -37,7 +37,12 @@ import pet.auth.LoginResult
 import pet.auth.RegisterResult
 
 @Composable
-fun PetApp(login: LocalLogin, connection: ConnectionPresenter, offerScanner: OfferScanner? = null) {
+fun PetApp(
+    login: LocalLogin,
+    connection: ConnectionPresenter,
+    monitorConnection: suspend () -> Unit = { connection.monitor() },
+    offerScanner: OfferScanner? = null,
+) {
     val session by login.session.collectAsState()
 
     MaterialTheme {
@@ -51,6 +56,7 @@ fun PetApp(login: LocalLogin, connection: ConnectionPresenter, offerScanner: Off
                 val current = session
                 if (current != null && login.canControlDevice()) {
                     // Device controls live only in this branch: without a local session they are not composed.
+                    LaunchedEffect(connection) { monitorConnection() }
                     Text("Signed in as ${current.username}")
                     ConnectionScreen(connection, offerScanner)
                     OutlinedButton(onClick = login::logout) { Text("Sign out") }

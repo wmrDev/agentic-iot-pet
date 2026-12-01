@@ -10,6 +10,8 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import pet.connection.DeviceAddress
+import pet.connection.isDeviceHost
 import pet.pairing.PairingException
 import pet.pairing.PairingFailure
 import pet.pairing.PairedDevice
@@ -26,18 +28,31 @@ import pet.protocol.string
 import pet.security.SecretStore
 import javax.net.ssl.HttpsURLConnection
 
-actual fun createDeviceClient(device: PairedDevice, store: SecretStore): DeviceClient {
+actual fun createDeviceClient(device: PairedDevice, store: SecretStore): DeviceClient =
+    createDeviceClient(device, store) { null }
+
+internal fun createDeviceClient(
+    device: PairedDevice,
+    store: SecretStore,
+    address: () -> DeviceAddress?,
+): DeviceClient {
     if (!canonicalUuid.matches(device.deviceId) || !canonicalUuid.matches(device.clientId) ||
-        !fingerprint.matches(device.certificateFingerprint) || device.port !in 1..65535 || !isHost(device.host)
+        !fingerprint.matches(device.certificateFingerprint) || device.port !in 1..65535 || !isDeviceHost(device.host)
     ) throw DeviceClientException(DeviceFailure.PAIRING_REQUIRED)
 
     val tls = PinnedTls(device.certificateFingerprint)
     return ProtocolDeviceClient(device.clientId, reserveSequence = { bootId ->
         withContext(Dispatchers.IO) { reserveSequence(device, store, bootId) }
     }) { path, body ->
-        withContext(Dispatchers.IO) {
-            exchange(device.host, device.port, tls, path, body, "Bearer ${credential(device, store)}")
+        val request = {
+            val endpoint = address()
+            exchange(
+                endpoint?.host ?: device.host, endpoint?.port ?: device.port,
+                tls, path, body, "Bearer ${credential(device, store)}",
+            )
         }
+        if (body == null) runInterruptible(Dispatchers.IO, request)
+        else withContext(Dispatchers.IO) { request() }
     }
 }
 
@@ -195,14 +210,8 @@ private fun exchange(
 
 private val fingerprint = Regex("[0-9a-f]{64}")
 private val bearer = Regex("[A-Za-z0-9_-]{43}")
-private val localName = Regex("[a-z0-9-]{1,57}\\.local")
-private val ipv4Octet = Regex("0|[1-9][0-9]{0,2}")
 private val jsonType = Regex("""\s*application/json\s*(;\s*charset\s*=\s*(utf-8|"utf-8")\s*)?""", RegexOption.IGNORE_CASE)
 private val pinFields = setOf("device_id", "fingerprint", "host", "port", "client_id", "client_kind")
-
-private fun isHost(host: String): Boolean = localName.matches(host) || host.split('.').let { octets ->
-    octets.size == 4 && octets.all { ipv4Octet.matches(it) && it.toInt() <= 255 }
-}
 
 private fun credential(device: PairedDevice, store: SecretStore): String {
     val alias = "pairing/${device.deviceId}"
