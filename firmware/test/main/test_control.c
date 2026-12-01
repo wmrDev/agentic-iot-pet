@@ -14,6 +14,9 @@
 #define OLD_BOOT "44444444-4444-4444-8444-444444444444"
 #define REQUEST "55555555-5555-4555-8555-55555555"
 #define JSON "application/json"
+#define UNAUTHENTICATED_REPLY \
+    "{\"version\":1,\"request_id\":null,\"status\":\"rejected\",\"state\":null," \
+    "\"code\":\"UNAUTHENTICATED\"}"
 
 static const device_identity_t identity = {.boot_id = BOOT};
 static uint32_t now;
@@ -172,9 +175,7 @@ static void test_wire_validation_precedes_effects(void)
     strcpy(body, "{");
     expect(API_STATE, NULL, 401, "\"request_id\":null");
     TEST_ASSERT_EQUAL_INT(401, send(API_COMMANDS, NULL, "text/plain", API_REQUEST_LIMIT + 1));
-    TEST_ASSERT_EQUAL_STRING(
-        "{\"version\":1,\"request_id\":null,\"status\":\"rejected\",\"state\":null,"
-        "\"code\":\"UNAUTHENTICATED\"}", reply);
+    TEST_ASSERT_EQUAL_STRING(UNAUTHENTICATED_REPLY, reply);
     TEST_ASSERT_EQUAL_INT(413, send(API_ACQUIRE, auth_a, JSON, API_REQUEST_LIMIT + 1));
     TEST_ASSERT_EQUAL_INT(415, send(API_ACQUIRE, auth_a, "text/plain", 1));
     memcpy(body, "\xc0\xaf", 2);
@@ -182,8 +183,13 @@ static void test_wire_validation_precedes_effects(void)
     request(1, 1, CLIENT_A, BOOT, "");
     TEST_ASSERT_EQUAL_INT(200, send(API_ACQUIRE, auth_a, "application/json;charset=UTF-8", strlen(body)));
 
+    command(2, 2, "{\"expression\":\"happy\",\"duration_ms\":99}");
+    TEST_ASSERT_EQUAL_INT(400, send(API_COMMANDS, auth_a, JSON, strlen(body)));
+    TEST_ASSERT_EQUAL_STRING(
+        "{\"version\":1,\"request_id\":\"" REQUEST "0002\",\"status\":\"rejected\",\"state\":null,"
+        "\"code\":\"INVALID_MESSAGE\"}", reply);
+
     static const char *invalid[] = {
-        "{\"expression\":\"happy\",\"duration_ms\":99}",
         "{\"expression\":\"happy\",\"duration_ms\":5001}",
         "{\"expression\":\"happy\",\"duration_ms\":100.0}",
         "{\"expression\":\"happy\",\"duration_ms\":1e2}",
@@ -201,15 +207,50 @@ static void test_wire_validation_precedes_effects(void)
     }
     request(2, 2147483648u, CLIENT_A, BOOT, "");
     expect(API_ACQUIRE, auth_a, 400, "INVALID_MESSAGE");
+    TEST_ASSERT_NOT_NULL(strstr(reply, "\"request_id\":\"" REQUEST "0002\""));
     request(2, 2, CLIENT_A, BOOT, ",\"version\":1");
     expect(API_ACQUIRE, auth_a, 400, "INVALID_MESSAGE");
     request(2, 2, CLIENT_A, BOOT, ",\"lease_epoch\":0");
     expect(API_RENEW, auth_a, 400, "INVALID_MESSAGE");
+    TEST_ASSERT_NOT_NULL(strstr(reply, "\"request_id\":\"" REQUEST "0002\""));
+    request(2, 0, CLIENT_A, BOOT, EPOCH_1);
+    expect(API_RELEASE, auth_a, 400, "INVALID_MESSAGE");
+    TEST_ASSERT_NOT_NULL(strstr(reply, "\"request_id\":\"" REQUEST "0002\""));
+    strcpy(body, "{\"request_id\":\"invalid\"}");
+    expect(API_RELEASE, auth_a, 400, "INVALID_MESSAGE");
+    TEST_ASSERT_NOT_NULL(strstr(reply, "\"request_id\":null"));
     state("\"expression\":\"idle\"");
     command(2, 2, "{\"expression\":\"happy\",\"duration_ms\":5000}");
     expect(API_COMMANDS, auth_a, 200, "\"expression\":\"happy\"");
     command(2, 2, "{\"duration_ms\":5000,\"expression\":\"hap\\u0070y\"}");
     expect(API_COMMANDS, auth_a, 200, "\"expression\":\"happy\"");
+}
+
+static void test_renew_and_release_return_uniform_401(void)
+{
+    setup();
+    acquire();
+    now = 1000;
+    request(2, 2, CLIENT_A, BOOT, EPOCH_1);
+    const api_route_t routes[] = {API_RENEW, API_RELEASE};
+    char unknown[sizeof(auth_a)];
+    strcpy(unknown, auth_a);
+    unknown[7] = 'C';
+    for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); ++i) {
+        TEST_ASSERT_EQUAL_INT(401, send(routes[i], NULL, JSON, strlen(body)));
+        TEST_ASSERT_EQUAL_STRING(UNAUTHENTICATED_REPLY, reply);
+        TEST_ASSERT_EQUAL_INT(401, send(routes[i], unknown, "text/plain", API_REQUEST_LIMIT + 1));
+        TEST_ASSERT_EQUAL_STRING(UNAUTHENTICATED_REPLY, reply);
+    }
+    state("\"lease_remaining_ms\":5000");
+
+    request(3, 3, CLIENT_A, BOOT, ",\"target_client_id\":\"" CLIENT_A "\"");
+    expect(API_REVOKE, auth_a, 200, "\"lease_epoch\":1");
+    request(2, 2, CLIENT_A, BOOT, EPOCH_1);
+    for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); ++i) {
+        TEST_ASSERT_EQUAL_INT(401, send(routes[i], auth_a, JSON, strlen(body)));
+        TEST_ASSERT_EQUAL_STRING(UNAUTHENTICATED_REPLY, reply);
+    }
 }
 
 static void test_display_queue_delivers_latest_expression_to_consumer(void)
@@ -273,6 +314,7 @@ void run_control_tests(void)
     RUN_TEST(test_command_replays_original_snapshot_and_checks_context);
     RUN_TEST(test_evicted_reply_keeps_sequence_watermark);
     RUN_TEST(test_wire_validation_precedes_effects);
+    RUN_TEST(test_renew_and_release_return_uniform_401);
     RUN_TEST(test_revocation_releases_owner_and_forgets_history);
     RUN_TEST(test_touch_revocation_replays_the_applied_state);
     RUN_TEST(test_display_queue_delivers_latest_expression_to_consumer);
