@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -35,13 +37,13 @@ import pet.auth.LoginResult
 import pet.auth.RegisterResult
 
 @Composable
-fun PetApp(login: LocalLogin) {
+fun PetApp(login: LocalLogin, connection: ConnectionPresenter, offerScanner: OfferScanner? = null) {
     val session by login.session.collectAsState()
 
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(
-                modifier = Modifier.safeDrawingPadding().padding(24.dp),
+                modifier = Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             ) {
@@ -50,7 +52,7 @@ fun PetApp(login: LocalLogin) {
                 if (current != null && login.canControlDevice()) {
                     // Device controls live only in this branch: without a local session they are not composed.
                     Text("Signed in as ${current.username}")
-                    Text("Device connection is not available yet.", textAlign = TextAlign.Center)
+                    ConnectionScreen(connection, offerScanner)
                     OutlinedButton(onClick = login::logout) { Text("Sign out") }
                 } else {
                     AccessForm(login)

@@ -6,8 +6,18 @@ import java.net.URL
 import java.nio.charset.CharacterCodingException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import pet.pairing.PairingException
+import pet.pairing.PairingFailure
 import pet.pairing.PairedDevice
+import pet.pairing.TlsConnection
+import pet.pairing.TlsHandshakeException
+import pet.pairing.TlsTransport
+import pet.pairing.WireRequest
+import pet.pairing.WireResponse
 import pet.protocol.ProtocolException
 import pet.protocol.canonicalUuid
 import pet.protocol.integer
@@ -25,7 +35,64 @@ actual fun createDeviceClient(device: PairedDevice, store: SecretStore): DeviceC
     return ProtocolDeviceClient(device.clientId, reserveSequence = { bootId ->
         withContext(Dispatchers.IO) { reserveSequence(device, store, bootId) }
     }) { path, body ->
-        withContext(Dispatchers.IO) { exchange(device, store, tls, path, body) }
+        withContext(Dispatchers.IO) {
+            exchange(device.host, device.port, tls, path, body, "Bearer ${credential(device, store)}")
+        }
+    }
+}
+
+internal val pinnedPairingTransport: TlsTransport = object : TlsTransport {
+    override suspend fun open(host: String, port: Int, verifyPeer: (String) -> Boolean): TlsConnection {
+        val tls = PinnedTls { digest -> verifyPeer(digest.toHexString()) }
+        return object : TlsConnection {
+            override suspend fun send(request: WireRequest): WireResponse = runInterruptible(Dispatchers.IO) {
+                val response = try {
+                    exchange(host, port, tls, request.path, request.body.takeIf { request.method == "POST" }, request.authorization)
+                } catch (error: DeviceClientException) {
+                    when (error.failure) {
+                        DeviceFailure.TLS_IDENTITY -> throw TlsHandshakeException()
+                        DeviceFailure.INVALID_RESPONSE -> throw PairingException(PairingFailure.UNEXPECTED_RESPONSE)
+                        else -> throw error
+                    }
+                }
+                if (request.path == "/v1/pair") validatePairingResponse(response)
+                WireResponse(response.status, response.body)
+            }
+
+            override fun close() = Unit // Each HTTPS exchange closes its own connection.
+        }
+    }
+}
+
+private fun validatePairingResponse(response: DeviceResponse) {
+    try {
+        if (response.status == 401) {
+            // Reuse the strict validation of the uniform 401.
+            try {
+                response.state()
+            } catch (error: DeviceClientException) {
+                if (error.failure == DeviceFailure.REJECTED) return
+                throw error
+            }
+        }
+        val fields = setOf("version", "request_id", "status", "code", "confirmation", "pairing")
+        val body = readStrictObject(response.body, fields, MAX_DEVICE_REPLY_BYTES)
+        if (body.integer("version") != 1) invalidResponse()
+        when (response.status) {
+            200 -> if (body["confirmation"] != JsonNull || body["code"] != JsonNull) invalidResponse()
+            202 -> {
+                val confirmation = body["confirmation"] as? JsonObject ?: invalidResponse()
+                if (confirmation.keys != setOf("expires_in_ms") ||
+                    confirmation.integer("expires_in_ms") !in 1..15_000 ||
+                    body["code"] != JsonNull || body["pairing"] != JsonNull
+                ) invalidResponse()
+            }
+            else -> if (body["confirmation"] != JsonNull || body["pairing"] != JsonNull) invalidResponse()
+        }
+    } catch (_: ProtocolException) {
+        throw PairingException(PairingFailure.UNEXPECTED_RESPONSE)
+    } catch (_: DeviceClientException) {
+        throw PairingException(PairingFailure.UNEXPECTED_RESPONSE)
     }
 }
 
@@ -54,15 +121,16 @@ private inline fun <T> storage(action: () -> T): T = try {
 }
 
 private fun exchange(
-    device: PairedDevice,
-    store: SecretStore,
+    host: String,
+    port: Int,
     tls: PinnedTls,
     path: String,
     body: String?,
+    authorization: String?,
 ): DeviceResponse {
-    val credential = credential(device, store)
-    val url = URL("https", device.host, device.port, path)
+    val url = URL("https", host, port, path)
     val connection = url.openConnection(Proxy.NO_PROXY) as HttpsURLConnection
+    var requestMayHaveReachedServer = false
     try {
         connection.sslSocketFactory = tls.socketFactory
         connection.hostnameVerifier = tls.hostnameVerifier
@@ -72,7 +140,7 @@ private fun exchange(
         connection.readTimeout = 2_000
         connection.setRequestProperty("Connection", "close")
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("Authorization", "Bearer $credential")
+        if (authorization != null) connection.setRequestProperty("Authorization", authorization)
         if (body != null) {
             val bytes = body.encodeToByteArray()
             connection.requestMethod = "POST"
@@ -80,10 +148,19 @@ private fun exchange(
             connection.setRequestProperty("Content-Type", "application/json")
             // Fixed-length streaming prevents an implicit replay by HttpURLConnection.
             connection.setFixedLengthStreamingMode(bytes.size)
-            connection.outputStream.use { it.write(bytes) }
+            connection.outputStream.use {
+                requestMayHaveReachedServer = true
+                it.write(bytes)
+            }
         }
         val status = connection.responseCode
-        if (status == -1) throw DeviceClientException(DeviceFailure.TRANSPORT)
+        if (status == -1) throw IOException()
+        if (status == 401 && path == "/v1/clients/revoke" && connection.errorStream == null) {
+            // OpenJDK hides streamed POST 401 bodies. Confirm denial over the same pin before acting.
+            val denial = exchange(host, port, tls, "/v1/state", null, authorization)
+            if (denial.status != 401) invalidResponse()
+            return denial
+        }
         if (!jsonType.matches(connection.contentType.orEmpty()) ||
             connection.getHeaderFieldInt("Content-Length", -1) > MAX_DEVICE_REPLY_BYTES
         ) invalidResponse()
@@ -98,7 +175,7 @@ private fun exchange(
             }
             if (size > MAX_DEVICE_REPLY_BYTES) invalidResponse()
             if (connection.getHeaderFieldInt("Content-Length", size) > size) {
-                throw DeviceClientException(DeviceFailure.TRANSPORT)
+                throw IOException()
             }
             bytes.decodeToString(endIndex = size, throwOnInvalidSequence = true)
         } ?: invalidResponse()
@@ -107,7 +184,10 @@ private fun exchange(
         invalidResponse()
     } catch (e: IOException) {
         val pinMismatch = generateSequence<Throwable>(e) { it.cause }.any { it is PinMismatchException }
-        throw DeviceClientException(if (pinMismatch) DeviceFailure.TLS_IDENTITY else DeviceFailure.TRANSPORT)
+        throw DeviceClientException(
+            if (pinMismatch) DeviceFailure.TLS_IDENTITY else DeviceFailure.TRANSPORT,
+            requestMayHaveReachedServer = requestMayHaveReachedServer,
+        )
     } finally {
         connection.disconnect()
     }

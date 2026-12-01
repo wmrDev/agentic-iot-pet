@@ -34,4 +34,6 @@ dependencies {
     implementation(project(":shared"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.runtime)
+    implementation(libs.compose.material3)
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }

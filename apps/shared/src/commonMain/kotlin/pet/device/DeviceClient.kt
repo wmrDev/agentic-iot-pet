@@ -2,6 +2,7 @@ package pet.device
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import pet.pairing.PairedDevice
@@ -26,6 +27,7 @@ interface DeviceClient {
     suspend fun renew(): Reply
     suspend fun release(): Reply
     suspend fun setExpression(expression: Expression, durationMs: Int): Reply
+    suspend fun revokeSelf()
 }
 
 /** Keep one client per pairing. [store] must hold the pairing identity and credential from T02. */
@@ -36,7 +38,11 @@ enum class DeviceFailure {
     CONTROL_REQUIRED, INVALID_COMMAND, SEQUENCE_EXHAUSTED, UNCONFIRMED,
 }
 
-class DeviceClientException(val failure: DeviceFailure, val code: ErrorCode? = null) :
+class DeviceClientException(
+    val failure: DeviceFailure,
+    val code: ErrorCode? = null,
+    internal val requestMayHaveReachedServer: Boolean = false,
+) :
     Exception(code?.let { "${failure.name}: ${it.name}" } ?: failure.name)
 
 internal class DeviceResponse(val status: Int, val body: String)
@@ -50,10 +56,18 @@ internal class ProtocolDeviceClient(
     private sealed interface Operation {
         data class Control(val action: ControlAction) : Operation
         data class SetExpression(val expression: Expression, val durationMs: Int) : Operation
+        data object SelfRevoke : Operation
     }
 
-    private class Pending(val operation: Operation, val request: Request, val path: String, val body: String) {
+    private class Pending(
+        val operation: Operation,
+        val header: RequestHeader,
+        val request: Request?,
+        val path: String,
+        val body: String,
+    ) {
         var sequenceConsumed = false
+        var uncertainSend = false
     }
 
     private val mutex = Mutex()
@@ -63,12 +77,16 @@ internal class ProtocolDeviceClient(
     private var pending: Pending? = null
 
     override suspend fun state(): DeviceState = mutex.withLock { readState() }
-    override suspend fun acquire(): Reply = mutate(Operation.Control(ControlAction.ACQUIRE))
-    override suspend fun renew(): Reply = mutate(Operation.Control(ControlAction.RENEW))
-    override suspend fun release(): Reply = mutate(Operation.Control(ControlAction.RELEASE))
+    override suspend fun acquire(): Reply = checkNotNull(mutate(Operation.Control(ControlAction.ACQUIRE)))
+    override suspend fun renew(): Reply = checkNotNull(mutate(Operation.Control(ControlAction.RENEW)))
+    override suspend fun release(): Reply = checkNotNull(mutate(Operation.Control(ControlAction.RELEASE)))
 
     override suspend fun setExpression(expression: Expression, durationMs: Int): Reply =
-        mutate(Operation.SetExpression(expression, durationMs))
+        checkNotNull(mutate(Operation.SetExpression(expression, durationMs)))
+
+    override suspend fun revokeSelf() {
+        mutate(Operation.SelfRevoke)?.code?.let { throw DeviceClientException(DeviceFailure.REJECTED, it) }
+    }
 
     private suspend fun readState(): DeviceState {
         val response = exchange("/v1/state", null)
@@ -79,7 +97,7 @@ internal class ProtocolDeviceClient(
             pending = null
         }
         pending?.let { attempt ->
-            val epoch = attempt.request.leaseEpoch
+            val epoch = attempt.request?.leaseEpoch
             val leaseEnded = epoch != null && (current.leaseEpoch != epoch || current.ownerClientId != clientId)
             // State can release the retry lock, but only the original ACK can confirm the effect.
             if (attempt.sequenceConsumed || leaseEnded) pending = null
@@ -88,7 +106,7 @@ internal class ProtocolDeviceClient(
         return current
     }
 
-    private suspend fun mutate(operation: Operation): Reply = mutex.withLock {
+    private suspend fun mutate(operation: Operation): Reply? = mutex.withLock {
         val previous = pending
         if (previous != null && previous.operation != operation) {
             throw DeviceClientException(DeviceFailure.UNCONFIRMED)
@@ -102,10 +120,24 @@ internal class ProtocolDeviceClient(
                 if (!replayed && e.failure in beforeSendFailures) pending = null
                 throw e
             }
+            attempt.uncertainSend = attempt.uncertainSend || e.requestMayHaveReachedServer
             replayed = true
-            exchange(attempt.path, attempt.body)
+            try {
+                exchange(attempt.path, attempt.body)
+            } catch (retry: DeviceClientException) {
+                attempt.uncertainSend = attempt.uncertainSend || retry.requestMayHaveReachedServer
+                if (operation == Operation.SelfRevoke && attempt.uncertainSend &&
+                    retry.failure == DeviceFailure.TRANSPORT
+                ) throw DeviceClientException(DeviceFailure.UNCONFIRMED)
+                throw retry
+            }
         }
-        val reply = response.reply(attempt.request)
+        val reply = attempt.request?.let(response::reply) ?: response.revocationReply(attempt.header)
+        if (operation == Operation.SelfRevoke && attempt.uncertainSend && reply.code == ErrorCode.UNAUTHENTICATED) {
+            // The device removes the credential along with its replay cache.
+            pending = null
+            return@withLock null
+        }
         if (reply.code == ErrorCode.STALE_SEQUENCE) sequenceRejected = true
         if (replayed && reply.code != null) {
             // A later rejection cannot establish whether the original request took effect.
@@ -124,6 +156,12 @@ internal class ProtocolDeviceClient(
         }
         val current = snapshot ?: readState()
         if (sequenceRejected) throw DeviceClientException(DeviceFailure.REJECTED, ErrorCode.STALE_SEQUENCE)
+        if (operation == Operation.SelfRevoke) {
+            val header = RequestHeader(Uuid.random().toString(), clientId, current.bootId, reserveSequence(current.bootId))
+            return Pending(operation, header, null, "/v1/clients/revoke", header.encodeWith {
+                put("target_client_id", clientId)
+            })
+        }
         val epoch = if (operation == Operation.Control(ControlAction.ACQUIRE)) null else
             current.leaseEpoch.takeIf { current.ownerClientId == clientId && it > 0 }
                 ?: throw DeviceClientException(DeviceFailure.CONTROL_REQUIRED)
@@ -131,13 +169,14 @@ internal class ProtocolDeviceClient(
         val request = when (operation) {
             is Operation.Control -> ControlRequest(header, operation.action, epoch)
             is Operation.SetExpression -> Command(header, checkNotNull(epoch), operation.expression, operation.durationMs)
+            Operation.SelfRevoke -> error("Self revocation uses its own request")
         }
         if (!request.isValid()) throw DeviceClientException(DeviceFailure.INVALID_COMMAND)
         val path = when (request) {
             is Command -> "/v1/commands"
             is ControlRequest -> "/v1/control/${request.action.name.lowercase()}"
         }
-        return Pending(operation, request, path, request.encode())
+        return Pending(operation, header, request, path, request.encode())
     }
 }
 
@@ -146,18 +185,22 @@ private val consumedSequenceRejections = setOf(
     ErrorCode.BUSY, ErrorCode.NOT_OWNER, ErrorCode.STALE_EPOCH, ErrorCode.LEASE_EXPIRED, ErrorCode.STALE_SEQUENCE,
 )
 
-private fun Request.encode(): String = buildJsonObject {
-    put("version", header.version)
-    put("request_id", header.requestId)
-    put("client_id", header.clientId)
-    put("boot_id", header.bootId)
-    put("sequence", header.sequence)
+private fun RequestHeader.encodeWith(fields: JsonObjectBuilder.() -> Unit): String = buildJsonObject {
+    put("version", version)
+    put("request_id", requestId)
+    put("client_id", clientId)
+    put("boot_id", bootId)
+    put("sequence", sequence)
+    fields()
+}.toString()
+
+private fun Request.encode(): String = header.encodeWith {
     leaseEpoch?.let { put("lease_epoch", it) }
     if (this@encode is Command) {
         put("action", "expression.set")
         put("params", buildJsonObject {
-            put("expression", expression.wireName)
-            put("duration_ms", durationMs)
+            put("expression", this@encode.expression.wireName)
+            put("duration_ms", this@encode.durationMs)
         })
     }
-}.toString()
+}
