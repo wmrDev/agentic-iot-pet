@@ -29,6 +29,12 @@
 | --- | --- |
 | `.\gradlew.bat :simulator:test :simulator:conformance --console=plain` | `:simulator:test` pasó 11 pruebas. Código 1 esperado en `:simulator:conformance`. El mensaje indicó el archivo local, los datos requeridos y el procedimiento de banco. |
 | `.\gradlew.bat :androidApp:assembleDebug :desktopApp:compileKotlin :simulator:test :shared:desktopTest --console=plain` | Tras definir `ANDROID_HOME` para el SDK local, código 0. APK de depuración generada, escritorio compilado, 95 pruebas compartidas sin fallos y resultado del simulador reutilizado de la ejecución anterior. |
+| `idf.py -C firmware build` | Código 0 con ESP-IDF 5.5.6 y Python 3.11.2. Generó `prueba_usb.bin`. |
+| `idf.py -C firmware/test build` | Código 0 con el mismo entorno. Generó `pet_state_test.bin`. |
+
+La primera activación de ESP-IDF falló por la variable heredada `MSYSTEM`. Se quitó solo del proceso de PowerShell y se activó de nuevo. Las compilaciones se confirmaron el 01-12-2026. No se ejecutaron pruebas Unity en la placa.
+
+Los cuatro jobs del [primer run de GitHub Actions del PR #67](https://github.com/wmrDev/agentic-iot-pet/actions/runs/46641929901) pasaron para el PR con punta `56cd940`, incluido Gradle con los casos del simulador HTTPS.
 
 ## Pendiente en banco
 
