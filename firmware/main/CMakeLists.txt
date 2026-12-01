@@ -1,5 +1,5 @@
 idf_component_register(SRCS "main.c" "pet_app.c" "study_session.c" "gestures.c" "pet_state.c"
-                            "sound_reaction.c" "telemetry.c" "settings.c"
+                            "sound_reaction.c" "telemetry.c" "events.c" "settings.c"
                             "sensors.c" "pin_check.c" "audio.c" "sounds_pcm.c"
                             "identity.c" "credentials.c" "provisioning.c" "net.c" "api.c" "pairing.c"
                             "authority.c" "display.c" "oled.c"

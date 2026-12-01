@@ -9,12 +9,14 @@ import java.nio.charset.CharacterCodingException
 import javax.net.ssl.SSLContext
 import kotlinx.coroutines.runBlocking
 import pet.control.DeviceAuthority
+import pet.history.EventKind
 import pet.protocol.ControlAction
 import pet.protocol.ErrorCode
 import pet.protocol.Principal
 import pet.protocol.ProtocolCodec
 import pet.protocol.ProtocolException
 import pet.protocol.Reply
+import pet.sync.EventPageCodec
 
 /** HTTPS facade for the initial control protocol. The caller supplies the TLS identity and the test registry. */
 class HttpsDeviceServer(
@@ -23,6 +25,7 @@ class HttpsDeviceServer(
     private val authority: DeviceAuthority,
     private val authenticate: (credential: String) -> Principal?,
 ) : AutoCloseable {
+    private val events = SimulatorEvents()
     private val server = HttpsServer.create(bindAddress, 0).apply {
         httpsConfigurator = object : HttpsConfigurator(tls) {
             override fun configure(parameters: HttpsParameters) {
@@ -37,6 +40,9 @@ class HttpsDeviceServer(
 
     val port: Int get() = server.address.port
 
+    suspend fun recordEvent(kind: EventKind, value: Long) =
+        events.record(authority.snapshot().uptimeMs, kind, value)
+
     override fun close() = server.stop(0)
 
     private suspend fun handle(exchange: HttpExchange) {
@@ -47,13 +53,14 @@ class HttpsDeviceServer(
 
         val path = exchange.requestURI.rawPath
         val isState = path == "/v1/state"
-        if (exchange.requestURI.rawQuery != null ||
-            (!isState && path != "/v1/commands" && path !in controls)
+        val isEvents = path == "/v1/events"
+        if ((!isEvents && exchange.requestURI.rawQuery != null) ||
+            (!isState && !isEvents && path != "/v1/commands" && path !in controls)
         ) {
             exchange.sendResponseHeaders(404, -1)
             return
         }
-        val method = if (isState) "GET" else "POST"
+        val method = if (isState || isEvents) "GET" else "POST"
         if (exchange.requestMethod != method) {
             exchange.responseHeaders.set("Allow", method)
             exchange.sendResponseHeaders(405, -1)
@@ -61,6 +68,24 @@ class HttpsDeviceServer(
         }
 
         if (isState) return exchange.send(200, ProtocolCodec.encodeState(authority.snapshot()))
+        if (isEvents) {
+            val headers = exchange.requestHeaders
+            val media = headers["Content-Type"]
+            val length = headers.getFirst("Content-Length")?.toLongOrNull() ?: 0
+            if (media == null && length != 0L || media != null && !jsonType.matches(media.singleOrNull().orEmpty())) {
+                return exchange.reject(ErrorCode.UNSUPPORTED_MEDIA_TYPE)
+            }
+            if (length > MAX_REQUEST_BYTES) return exchange.reject(ErrorCode.MESSAGE_TOO_LARGE)
+            if (length != 0L || headers.containsKey("Transfer-Encoding")) {
+                return exchange.reject(ErrorCode.INVALID_MESSAGE)
+            }
+            val page = try {
+                events.read(authority.snapshot().bootId, exchange.requestURI.rawQuery)
+            } catch (failure: ProtocolException) {
+                return exchange.reject(failure.code)
+            }
+            return exchange.send(200, EventPageCodec.encode(page))
+        }
 
         val mediaType = exchange.requestHeaders["Content-Type"]?.singleOrNull().orEmpty()
         if (!jsonType.matches(mediaType)) return exchange.reject(ErrorCode.UNSUPPORTED_MEDIA_TYPE)
@@ -87,6 +112,7 @@ class HttpsDeviceServer(
         val bytes = json.encodeToByteArray()
         responseHeaders.set("Content-Type", "application/json")
         responseHeaders.set("Cache-Control", "no-store")
+        if (status == 401) responseHeaders.set("WWW-Authenticate", "Bearer")
         sendResponseHeaders(status, bytes.size.toLong())
         responseBody.use { it.write(bytes) }
     }
