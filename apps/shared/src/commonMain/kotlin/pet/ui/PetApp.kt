@@ -2,6 +2,7 @@ package pet.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,12 +36,14 @@ import pet.auth.CredentialRecoveryRequired
 import pet.auth.LocalLogin
 import pet.auth.LoginResult
 import pet.auth.RegisterResult
+import pet.panel.rememberPanelPresenter
 
 @Composable
 fun PetApp(
     login: LocalLogin,
     connection: ConnectionPresenter,
     monitorConnection: suspend () -> Unit = { connection.monitor() },
+    monitorPanel: suspend (suspend () -> Unit) -> Unit = { it() },
     offerScanner: OfferScanner? = null,
 ) {
     val session by login.session.collectAsState()
@@ -48,7 +51,7 @@ fun PetApp(
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(
-                modifier = Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+                modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             ) {
@@ -57,15 +60,52 @@ fun PetApp(
                 if (current != null && login.canControlDevice()) {
                     // Device controls live only in this branch: without a local session they are not composed.
                     LaunchedEffect(connection) { monitorConnection() }
-                    Text("Signed in as ${current.username}")
-                    ConnectionScreen(connection, offerScanner)
-                    OutlinedButton(onClick = login::logout) { Text("Sign out") }
+                    ConnectedPet(connection, offerScanner, monitorPanel, login::logout)
                 } else {
-                    AccessForm(login)
+                    ScrollableContent { AccessForm(login) }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ConnectedPet(
+    connection: ConnectionPresenter,
+    offerScanner: OfferScanner?,
+    monitorPanel: suspend (suspend () -> Unit) -> Unit,
+    logout: () -> Unit,
+) {
+    val link by connection.state.collectAsState()
+    val device = link.device
+    var showConnection by remember(device?.deviceId) { mutableStateOf(false) }
+    val panel = device?.let { rememberPanelPresenter(it, link.address) }
+    val online = link.status == ConnectionStatus.CONNECTED
+    val available = online || link.status == ConnectionStatus.OFFLINE || link.status == ConnectionStatus.RECONNECTING
+
+    if (panel != null && available && !showConnection) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { showConnection = true }) { Text("Conexión") }
+            OutlinedButton(onClick = logout) { Text("Cerrar sesión") }
+        }
+        LaunchedEffect(panel, monitorPanel) { monitorPanel { panel.monitor() } }
+        PanelScreen(panel, online)
+    } else {
+        ScrollableContent {
+            ConnectionScreen(connection, offerScanner)
+            if (panel != null && available) Button(onClick = { showConnection = false }) { Text("Abrir panel") }
+            OutlinedButton(onClick = logout) { Text("Cerrar sesión") }
+        }
+    }
+}
+
+@Composable
+internal fun ScrollableContent(content: @Composable () -> Unit) {
+    Column(
+        Modifier.verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) { content() }
 }
 
 @Composable

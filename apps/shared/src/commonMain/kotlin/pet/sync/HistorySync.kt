@@ -5,6 +5,7 @@ import kotlinx.coroutines.sync.withLock
 import pet.device.DeviceClient
 import pet.device.DeviceClientException
 import pet.device.createDeviceClient
+import pet.device.invalidResponse
 import pet.history.EventPage
 import pet.history.HistoryStore
 import pet.history.SyncCursor
@@ -39,7 +40,11 @@ class HistorySync internal constructor(
     private suspend fun readBoot(previous: SyncCursor?): EventPage {
         val initial = SyncCursor(client.state().bootId, 0)
         val page = client.syncAfter(initial)
-        history.applyNewBootPage(deviceId, previous, initial, page)
+        try {
+            history.applyNewBootPage(deviceId, previous, initial, page)
+        } catch (_: IllegalArgumentException) {
+            invalidResponse()
+        }
         return page
     }
 }

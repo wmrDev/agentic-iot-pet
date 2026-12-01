@@ -8,14 +8,20 @@ import java.net.InetSocketAddress
 import java.nio.charset.CharacterCodingException
 import javax.net.ssl.SSLContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import pet.control.DeviceAuthority
 import pet.history.EventKind
+import pet.protocol.ConfirmationState
 import pet.protocol.ControlAction
+import pet.protocol.DeviceState
 import pet.protocol.ErrorCode
+import pet.protocol.PanelCommand
 import pet.protocol.Principal
 import pet.protocol.ProtocolCodec
 import pet.protocol.ProtocolException
 import pet.protocol.Reply
+import pet.protocol.StudyPhase
 import pet.sync.EventPageCodec
 
 /** HTTPS facade for the initial control protocol. The caller supplies the TLS identity and the test registry. */
@@ -26,6 +32,8 @@ class HttpsDeviceServer(
     private val authenticate: (credential: String) -> Principal?,
 ) : AutoCloseable {
     private val events = SimulatorEvents()
+    private val device = Mutex()
+    private var previous: DeviceState? = null
     private val server = HttpsServer.create(bindAddress, 0).apply {
         httpsConfigurator = object : HttpsConfigurator(tls) {
             override fun configure(parameters: HttpsParameters) {
@@ -40,8 +48,31 @@ class HttpsDeviceServer(
 
     val port: Int get() = server.address.port
 
-    suspend fun recordEvent(kind: EventKind, value: Long) =
-        events.record(authority.snapshot().uptimeMs, kind, value)
+    suspend fun recordEvent(kind: EventKind, value: Long) = device.withLock {
+        events.record(snapshot().uptimeMs, kind, value)
+    }
+
+    suspend fun confirmTouch() = device.withLock { track(authority.confirmTouch()) }
+
+    suspend fun setSoundLevel(level: Double) = authority.setSoundLevel(level)
+
+    private suspend fun snapshot() = track(authority.snapshot(includePanel = true))
+
+    private fun track(state: DeviceState): DeviceState {
+        val study = checkNotNull(state.study)
+        if (study.phase != StudyPhase.IDLE && previous?.study?.phase != study.phase) {
+            events.record(state.uptimeMs, EventKind.STUDY_CHANGED, study.phase.ordinal.toLong())
+        }
+        val confirmation = state.confirmation
+        val last = previous?.confirmation
+        if (confirmation?.state == ConfirmationState.APPLIED &&
+            (last?.id != confirmation.id || last.state != ConfirmationState.APPLIED)
+        ) {
+            events.record(state.uptimeMs, EventKind.CONFIRMATION, confirmation.id)
+        }
+        previous = state
+        return state
+    }
 
     override fun close() = server.stop(0)
 
@@ -67,7 +98,7 @@ class HttpsDeviceServer(
             return
         }
 
-        if (isState) return exchange.send(200, ProtocolCodec.encodeState(authority.snapshot()))
+        if (isState) return exchange.send(200, ProtocolCodec.encodeState(device.withLock { snapshot() }))
         if (isEvents) {
             val headers = exchange.requestHeaders
             val media = headers["Content-Type"]
@@ -80,7 +111,7 @@ class HttpsDeviceServer(
                 return exchange.reject(ErrorCode.INVALID_MESSAGE)
             }
             val page = try {
-                events.read(authority.snapshot().bootId, exchange.requestURI.rawQuery)
+                device.withLock { events.read(snapshot().bootId, exchange.requestURI.rawQuery) }
             } catch (failure: ProtocolException) {
                 return exchange.reject(failure.code)
             }
@@ -98,15 +129,20 @@ class HttpsDeviceServer(
         }
         val request = try {
             val control = controls[path]
-            if (control == null) ProtocolCodec.decodeCommand(body) else ProtocolCodec.decodeControl(control, body)
+            if (control == null) ProtocolCodec.decodeMutation(body) else ProtocolCodec.decodeControl(control, body)
         } catch (e: ProtocolException) {
-            return exchange.reject(e.code)
+            return exchange.reject(e.code, e.requestId)
         }
-        val reply = authority.handle(request, principal)
-        exchange.send(reply.code?.httpStatus ?: 200, ProtocolCodec.encodeReply(reply))
+        val reply = device.withLock {
+            snapshot()
+            authority.handle(request, principal).also { snapshot() }
+        }
+        val status = reply.code?.httpStatus ?: if (reply.confirmation != null) 202 else 200
+        exchange.send(status, ProtocolCodec.encodeReply(reply, includeConfirmation = request is PanelCommand))
     }
 
-    private fun HttpExchange.reject(code: ErrorCode) = send(code.httpStatus, ProtocolCodec.encodeReply(Reply(null, null, code)))
+    private fun HttpExchange.reject(code: ErrorCode, requestId: String? = null) =
+        send(code.httpStatus, ProtocolCodec.encodeReply(Reply(requestId, null, code)))
 
     private fun HttpExchange.send(status: Int, json: String) {
         val bytes = json.encodeToByteArray()

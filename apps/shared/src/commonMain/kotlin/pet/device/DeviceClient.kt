@@ -8,12 +8,16 @@ import kotlinx.serialization.json.put
 import pet.history.EventPage
 import pet.history.SyncCursor
 import pet.pairing.PairedDevice
+import pet.protocol.AlertMode
 import pet.protocol.Command
 import pet.protocol.ControlAction
 import pet.protocol.ControlRequest
 import pet.protocol.DeviceState
 import pet.protocol.ErrorCode
 import pet.protocol.Expression
+import pet.protocol.PanelAction
+import pet.protocol.PanelCommand
+import pet.protocol.ProtocolCodec
 import pet.protocol.Reply
 import pet.protocol.Request
 import pet.protocol.RequestHeader
@@ -29,6 +33,13 @@ interface DeviceClient {
     suspend fun renew(): Reply
     suspend fun release(): Reply
     suspend fun setExpression(expression: Expression, durationMs: Int): Reply
+    suspend fun send(action: PanelAction): Reply = throw DeviceClientException(DeviceFailure.INVALID_COMMAND)
+    suspend fun startStudy(durationMs: Int): Reply = send(PanelAction.StartStudy(durationMs))
+    suspend fun pauseStudy(): Reply = send(PanelAction.PauseStudy)
+    suspend fun resumeStudy(): Reply = send(PanelAction.ResumeStudy)
+    suspend fun finishStudy(): Reply = send(PanelAction.FinishStudy)
+    suspend fun setConfig(config: PanelAction.SetConfig): Reply = send(config)
+    suspend fun setAlert(mode: AlertMode): Reply = send(PanelAction.SetAlert(mode))
     suspend fun revokeSelf()
     suspend fun syncAfter(cursor: SyncCursor?): EventPage = throw DeviceClientException(DeviceFailure.INVALID_COMMAND)
 }
@@ -59,6 +70,7 @@ internal class ProtocolDeviceClient(
     private sealed interface Operation {
         data class Control(val action: ControlAction) : Operation
         data class SetExpression(val expression: Expression, val durationMs: Int) : Operation
+        data class Panel(val action: PanelAction) : Operation
         data object SelfRevoke : Operation
     }
 
@@ -80,13 +92,15 @@ internal class ProtocolDeviceClient(
     private var pending: Pending? = null
 
     override suspend fun state(): DeviceState = mutex.withLock { readState() }
-    override suspend fun syncAfter(cursor: SyncCursor?): EventPage = pet.sync.syncAfter(cursor, exchange)
+    override suspend fun syncAfter(cursor: SyncCursor?): EventPage = mutex.withLock { pet.sync.syncAfter(cursor, exchange) }
     override suspend fun acquire(): Reply = checkNotNull(mutate(Operation.Control(ControlAction.ACQUIRE)))
     override suspend fun renew(): Reply = checkNotNull(mutate(Operation.Control(ControlAction.RENEW)))
     override suspend fun release(): Reply = checkNotNull(mutate(Operation.Control(ControlAction.RELEASE)))
 
     override suspend fun setExpression(expression: Expression, durationMs: Int): Reply =
         checkNotNull(mutate(Operation.SetExpression(expression, durationMs)))
+
+    override suspend fun send(action: PanelAction): Reply = checkNotNull(mutate(Operation.Panel(action)))
 
     override suspend fun revokeSelf() {
         mutate(Operation.SelfRevoke)?.code?.let { throw DeviceClientException(DeviceFailure.REJECTED, it) }
@@ -155,7 +169,9 @@ internal class ProtocolDeviceClient(
     }
 
     private suspend fun newRequest(operation: Operation): Pending {
-        if (operation is Operation.SetExpression && operation.durationMs !in 100..5000) {
+        if (operation is Operation.SetExpression && operation.durationMs !in 100..5000 ||
+            operation is Operation.Panel && !operation.action.isValid()
+        ) {
             throw DeviceClientException(DeviceFailure.INVALID_COMMAND)
         }
         val current = snapshot ?: readState()
@@ -173,20 +189,25 @@ internal class ProtocolDeviceClient(
         val request = when (operation) {
             is Operation.Control -> ControlRequest(header, operation.action, epoch)
             is Operation.SetExpression -> Command(header, checkNotNull(epoch), operation.expression, operation.durationMs)
+            is Operation.Panel -> PanelCommand(header, checkNotNull(epoch), operation.action)
             Operation.SelfRevoke -> error("Self revocation uses its own request")
         }
         if (!request.isValid()) throw DeviceClientException(DeviceFailure.INVALID_COMMAND)
         val path = when (request) {
-            is Command -> "/v1/commands"
+            is Command, is PanelCommand -> "/v1/commands"
             is ControlRequest -> "/v1/control/${request.action.name.lowercase()}"
         }
-        return Pending(operation, header, request, path, request.encode())
+        val body = if (request is ControlRequest) header.encodeWith {
+            request.leaseEpoch?.let { put("lease_epoch", it) }
+        } else ProtocolCodec.encodeCommand(request)
+        return Pending(operation, header, request, path, body)
     }
 }
 
 private val beforeSendFailures = setOf(DeviceFailure.PAIRING_REQUIRED, DeviceFailure.STORAGE, DeviceFailure.TLS_IDENTITY)
 private val consumedSequenceRejections = setOf(
     ErrorCode.BUSY, ErrorCode.NOT_OWNER, ErrorCode.STALE_EPOCH, ErrorCode.LEASE_EXPIRED, ErrorCode.STALE_SEQUENCE,
+    ErrorCode.WRONG_PHASE, ErrorCode.CONFIRMATION_BUSY,
 )
 
 private fun RequestHeader.encodeWith(fields: JsonObjectBuilder.() -> Unit): String = buildJsonObject {
@@ -197,14 +218,3 @@ private fun RequestHeader.encodeWith(fields: JsonObjectBuilder.() -> Unit): Stri
     put("sequence", sequence)
     fields()
 }.toString()
-
-private fun Request.encode(): String = header.encodeWith {
-    leaseEpoch?.let { put("lease_epoch", it) }
-    if (this@encode is Command) {
-        put("action", "expression.set")
-        put("params", buildJsonObject {
-            put("expression", this@encode.expression.wireName)
-            put("duration_ms", this@encode.durationMs)
-        })
-    }
-}

@@ -101,6 +101,9 @@ internal interface HistoryDao {
     )
     suspend fun events(deviceId: String, bootId: String, after: Long, through: Long): List<HistoryEvent>
 
+    @Query("SELECT sequence, uptimeMs, kind, value FROM history_events WHERE deviceId = :deviceId AND bootId = :bootId ORDER BY sequence DESC LIMIT 20")
+    suspend fun recentEvents(deviceId: String, bootId: String): List<HistoryEvent>
+
     @Insert
     suspend fun insertEvents(events: List<StoredEvent>)
 
