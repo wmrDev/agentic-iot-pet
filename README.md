@@ -4,7 +4,7 @@ Asistente físico de escritorio con una cara en pantalla OLED, contacto táctil,
 
 Este README es la entrega de la **Evaluación 13 (EVA2) de Aplicaciones Móviles para IoT** (Aplicación Android + Hardware Microcontrolador). Según lo relatado por Walther el 26-11, el profesor aprobó adaptar la pauta con equivalencias funcionales (aún sin respaldo escrito); la correspondencia indicador por indicador está en [docs/entrega/EVA2.md](docs/entrega/EVA2.md). Entrega objetivo del proyecto: 16 de diciembre de 2026. Repositorio: https://github.com/wmrDev/agentic-iot-pet
 
-> **Lectura honesta del estado (28-11-2026).** Lo que existe y se ha ejecutado: el contrato JSON con su lógica de autoridad (simulación en Kotlin), la APK de bienvenida instalada en dos teléfonos y cuatro estaciones de banco con la placa. **Todavía no existe el enlace Android–ESP32-S3**: no hay servidor HTTPS en el firmware, ni login, ni cliente de red en la app. Por eso ninguna prueba integrada se ha ejecutado. Las secciones 4 y 5 distinguen lo implementado, lo especificado y lo pendiente; ningún resultado simulado se presenta como prueba en hardware.
+> **Corte de producto: b467621 (PR #57–#72).** Android y Windows tienen acceso local, pantalla de conexión, emparejamiento con huella fijada y reconexión. El firmware sirve HTTPS, control de expresión y eventos. Room y la sincronización incremental disponen de pruebas propias. La instalación física previa corresponde a la APK inicial y los registros de placa corresponden a banco. La prueba integrada Android↔placa sigue **NO EJECUTADA**. [Matriz EVA2](docs/entrega/EVA2.md).
 
 ## 1. Integrantes y problema
 
@@ -34,16 +34,16 @@ Versiones tomadas de [ENTORNOS.md](docs/equipo/ENTORNOS.md) y [gradle/libs.versi
 | Kotlin Multiplatform | Kotlin 2.2.21 | Un solo módulo `apps/shared` con el protocolo y la lógica de autoridad, usado por Android, Windows y el simulador; el contrato se prueba una vez |
 | Compose Multiplatform + Material 3 | 1.9.3 / 1.9.0 | Interfaz compartida entre Android y Windows |
 | Android Gradle Plugin / Gradle | 8.11.1 / 8.13 (Wrapper) | Compilación reproducible desde un clon limpio, sin instalar Gradle global |
-| Android SDK | minSdk 24, compileSdk 36, targetSdk 36 | Cubre los dos teléfonos de prueba (INFINIX con Android 14 y Galaxy S24 Ultra con Android 16) |
+| Android SDK | minSdk 26, compileSdk 36, targetSdk 36 | Cubre los dos teléfonos de prueba (INFINIX con Android 14 y Galaxy S24 Ultra con Android 16) |
 | kotlinx.serialization (JSON) | 1.7.3 | Análisis del JSON del contrato; la validación estricta se añade encima, en `ProtocolCodec` |
 | kotlinx.coroutines | 1.8.1 | Exclusión mutua y pruebas con reloj simulado |
 | androidx.activity-compose | 1.10.1 | Actividad Android que aloja la interfaz Compose |
 | ESP-IDF | 5.5.6 (Xtensa GCC 14.2.0, CMake 3.30.2, Ninja 1.12.1) | Da acceso a Wi-Fi, TLS e I2S/GPIO del ESP32-S3; el diseño lo prefiere a un sketch simple por el servidor HTTPS y los periféricos |
-| Unity (tests del firmware) | incluido en ESP-IDF | Pruebas de lógica del firmware; hoy solo se compilan, no se han ejecutado en la placa |
+| Unity (tests del firmware) | incluido en ESP-IDF | Pruebas de lógica del firmware; ejecutadas en QEMU para varios frentes; pendientes en la placa |
 | GitHub Actions | `windows-2025` e imagen `espressif/idf:v5.5.6` | Compila Gradle y los tres proyectos de firmware en cada PR |
 | OpenSpec | n/a | Cambios y escenarios sincronizados con los issues ([guía](docs/equipo/OPENSPEC_GITHUB.md)) |
 
-**Pendiente de fijar:** Room/SQLite/KSP para el historial (T05, aún sin código) y la biblioteca HTTP/TLS del cliente. Comandos para compilar y probar: [ENTORNOS.md](docs/equipo/ENTORNOS.md#comandos-de-t00).
+Room 2.8.4, SQLite bundled 2.6.2 y KSP 2.3.5 sostienen el historial. El cliente HTTPS usa la comprobación SPKI del transporte JVM compartido. [Versiones fijadas](gradle/libs.versions.toml) · [Comandos](docs/equipo/ENTORNOS.md#comandos-de-t00).
 
 ## 3. Conexión inalámbrica elegida
 
@@ -58,7 +58,7 @@ Versiones tomadas de [ENTORNOS.md](docs/equipo/ENTORNOS.md) y [gradle/libs.versi
 
 **Por qué se descartan.** BLE reduciría el consumo, pero obligaría a un segundo protocolo para Windows y a manejar permisos y reconexión de Bluetooth, sin ventaja clara para un objeto de escritorio alimentado por USB. MQTT añade un broker que operar y proteger cuando el sistema solo tiene dos extremos; el diseño dice no incorporarlo sin demostrar que es necesario.
 
-**Aclaración de honestidad.** La comparación de distancia, consumo y estabilidad es un **razonamiento de diseño**, no una medición. **El consumo todavía no está medido**: el [plan de consumo](docs/pruebas/eva02/CONSUMO.md) y las fichas E10 y E11 están NO EJECUTADAS, y aún no se eligió el instrumento. Tampoco se probó la estabilidad, porque el enlace no existe todavía (sección 6). Esas mediciones podrán confirmar o corregir esta elección.
+Distancia, consumo y estabilidad se compararon como decisiones de diseño. Quedan por medir en banco el consumo con DT-830B y la estabilidad del enlace con ambos Android. [Plan de consumo](docs/pruebas/eva02/CONSUMO.md) · [Fichas E09–E11](docs/pruebas/eva02/FICHAS.md).
 
 ## 4. Formato de mensajes
 
@@ -121,7 +121,7 @@ Respuesta con el **ACK de estado aplicado** ([reply-expression.json](contracts/e
 
 Un rechazo trae `status: "rejected"`, `state: null` y un `code` estable (`INVALID_MESSAGE`, `UNAUTHENTICATED`, `NOT_OWNER`, `STALE_EPOCH`, `BUSY`, `LEASE_EXPIRED`…). El permiso se adquiere, renueva y libera con `POST /v1/control/acquire`, `/renew` y `/release`.
 
-> **Estado:** estos ejemplos se decodifican y recorren el flujo simulado de T01 ([registro](docs/pruebas/resultados/2026-11-26-T01-contrato.md)). **Aún no hay servidor HTTPS en la placa ni cliente en la app** que los intercambien.
+> **Estado:** los ejemplos pasan en la simulación de T01. El cliente y el firmware implementan las rutas v1. La aplicación física de la expresión y el ACK desde Android siguen pendientes. [T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · [Banco de órdenes](docs/pruebas/resultados/2026-11-30-fw-ordenes.md).
 
 ### Equivalencia con la «comunicación serial» de la pauta
 
@@ -138,29 +138,18 @@ El único canal serie real es el USB de diagnóstico y de aprovisionamiento inic
 
 ## 5. Medidas de seguridad
 
-Leyenda: **IMPLEMENTADO** = hay código en el repositorio, con la prueba que se indica; **ESPECIFICADO** = descrito en un contrato aprobado, sin código; **PENDIENTE** = ni código ni contrato cerrado.
-
 | Medida | Dónde | Estado |
 |---|---|---|
-| Autenticar antes de revelar nada | `DeviceAuthority.handle` ([DeviceAuthority.kt](apps/shared/src/commonMain/kotlin/pet/control/DeviceAuthority.kt)): sin `principal` devuelve `UNAUTHENTICATED` antes de validar el mensaje | IMPLEMENTADO (simulación, caso `authenticationPrecedesMessageValidity`) |
-| Un cliente no puede suplantar a otro | `DeviceAuthority.handle`: `principal.clientId != header.clientId` → `CLIENT_MISMATCH` | IMPLEMENTADO (simulación) |
-| Autoridad exclusiva con permiso temporal (6.000 ms) y época | `DeviceAuthority.apply`, `LEASE_DURATION_MS`; códigos `BUSY`, `NOT_OWNER`, `STALE_EPOCH`, `LEASE_EXPIRED` | IMPLEMENTADO (simulación) |
-| Rechazar arranque y secuencia antiguos (anti-repetición) | `DeviceAuthority.handle`: `STALE_BOOT` y `highestSequence` → `STALE_SEQUENCE` | IMPLEMENTADO (simulación) |
-| Idempotencia: la repetición exacta no vuelve a aplicar; el mismo ID con otro contenido se rechaza | `DeviceAuthority.retry` (`ID_CONFLICT`); caché de 64 respuestas por cliente (`MAX_REPLIES`) | IMPLEMENTADO (simulación) |
-| Atomicidad ante peticiones concurrentes | `DeviceAuthority` serializa con un `Mutex` | IMPLEMENTADO en Kotlin (simulación); la placa aún no lo tiene |
-| Validación estricta del JSON: claves repetidas, propiedades desconocidas, tamaño máximo, enteros sin signo ni exponente | `ProtocolCodec.readObject`, `rejectDuplicateKeys`, `MAX_REQUEST_BYTES` ([ProtocolCodec.kt](apps/shared/src/commonMain/kotlin/pet/protocol/ProtocolCodec.kt)) | IMPLEMENTADO en Kotlin (simulación); no hay validación equivalente en la placa |
-| Rangos de configuración en la placa (umbral, volumen, duración de estudio) | `settings_valid` ([settings.c](firmware/main/settings.c)) | IMPLEMENTADO; tests Unity compilados, **no ejecutados en la placa** |
-| Confirmación física con toque para cambios protegidos; se cancela si cambia la época | `pet_request_confirmation`, `pet_on_epoch_change`, `CONFIRMATION_TIMEOUT_MS` = 15 s ([pet_state.c](firmware/main/pet_state.c), constante en [pet_state.h](firmware/main/pet_state.h)) | IMPLEMENTADO como lógica local; tests solo compilados; ninguna red la activa |
-| Sin audio persistido ni transmitido: solo un nivel relativo | Cálculo del nivel RMS en [sensors.c](firmware/main/sensors.c) | IMPLEMENTADO en el firmware; el micrófono no está aprobado en banco (sección 6) |
-| Sin respaldo de datos de la app | `android:allowBackup="false"` en [AndroidManifest.xml](apps/androidApp/src/main/AndroidManifest.xml) | IMPLEMENTADO (la app aún no guarda datos) |
-| TLS 1.2+ con identidad por **huella SHA-256**, sin aceptar cualquier certificado ni usar los del sistema | [EMPAREJAMIENTO.md](contracts/EMPAREJAMIENTO.md), «Identidad del dispositivo y TLS» (aprobado en D12) | ESPECIFICADO; no hay servidor ni cliente TLS |
-| Credencial portadora por cliente, vinculada a su `client_id` y revocable; máximo 4 clientes | [EMPAREJAMIENTO.md](contracts/EMPAREJAMIENTO.md), «Alta» y «Revocación» | ESPECIFICADO |
-| Alta con secreto de un solo uso (32 bytes aleatorios, 60 s), guardado como SHA-256 y comparado en tiempo constante, más toque físico | [EMPAREJAMIENTO.md](contracts/EMPAREJAMIENTO.md), «Oferta» y «Alta» | ESPECIFICADO |
-| No registrar el encabezado `Authorization` ni secretos; claves de proveedores fuera de la placa | [PROTOCOLO_INICIAL.md](contracts/PROTOCOLO_INICIAL.md) y [AGENTS.md](AGENTS.md) | ESPECIFICADO (regla de trabajo; aún no hay código de red que lo ponga a prueba) |
-| Login local con contraseña verificada por **PBKDF2 con sal**, sin guardar la contraseña recuperable; clave protegida por Keystore | [Diseño, acceso local](docs/superpowers/specs/2026-11-17-diseno-software.md) y [plan, T05](docs/superpowers/plans/2026-11-17-desarrollo-integrado.md) (`LocalLogin.verify`) | **PENDIENTE**: no existe `LocalLogin` ni pantalla de login |
-| Rechazo de `Content-Type` y UTF-8 inválidos (415) | Capa de transporte de T02/T03 | **PENDIENTE** |
+| Login local con PBKDF2-HMAC-SHA256 y sal | [LocalLogin](apps/shared/src/commonMain/kotlin/pet/auth/LocalLogin.kt) | Tests JVM en [#58](docs/pruebas/resultados/2026-11-29-T05-login-local.md); interfaz en Android pendiente |
+| Credenciales y huella protegidas y respaldo Android desactivado | [AndroidSecretStore](apps/shared/src/androidMain/kotlin/pet/security/AndroidSecretStore.kt), [WindowsSecretStore](apps/shared/src/desktopMain/kotlin/pet/security/WindowsSecretStore.kt) y [manifest](apps/androidApp/src/main/AndroidManifest.xml) | DPAPI probada en Windows; Keystore compilado, pendiente en Android. [#63](docs/pruebas/resultados/2026-11-30-t02-stores.md) |
+| HTTPS con TLS 1.2+ e identidad SPKI SHA-256 fijada | [Contrato](contracts/EMPAREJAMIENTO.md), [identidad firmware](firmware/main/identity.c) y [DeviceClient](apps/shared/src/commonMain/kotlin/pet/device/DeviceClient.kt) | Cliente probado con HTTPS loopback y rechazo antes de HTTP con pin incorrecto. [#64](docs/pruebas/resultados/2026-11-30-t03-client-sim.md) |
+| Alta con oferta de un uso, confirmación física y credencial revocable por cliente | [Contrato](contracts/EMPAREJAMIENTO.md), [pairing.c](firmware/main/pairing.c) y [PairingClient](apps/shared/src/commonMain/kotlin/pet/pairing/PairingClient.kt) | Simulación en Kotlin/QEMU; banco USB, alta, toque y revocación pendientes. [#66](docs/pruebas/resultados/2026-11-30-fw-emparejamiento.md) |
+| Autenticación y control exclusivo, con época, secuencia e idempotencia | [DeviceAuthority](apps/shared/src/commonMain/kotlin/pet/control/DeviceAuthority.kt) y [authority.c](firmware/main/authority.c) | Tests Kotlin y QEMU. Una orden v1 aplicada devuelve el estado lógico. [#70](docs/pruebas/resultados/2026-11-30-fw-ordenes.md) |
+| Formato estricto, límites y rechazos de transporte | [ProtocolCodec](apps/shared/src/commonMain/kotlin/pet/protocol/ProtocolCodec.kt), [api.c](firmware/main/api.c) y [contrato v1](contracts/PROTOCOLO_INICIAL.md) | Simulación HTTPS/QEMU y compilación; conformidad física pendiente. [#67](docs/pruebas/resultados/2026-11-30-sim-conformance.md) · [#70](docs/pruebas/resultados/2026-11-30-fw-ordenes.md) |
+| Rangos de configuración y toque para cambios protegidos | [settings.c](firmware/main/settings.c) y [pet_state.c](firmware/main/pet_state.c) | Lógica local probada en QEMU; banco y recorrido de órdenes protegidas pendientes. [T04/D14](docs/pruebas/resultados/2026-11-30-t04-d14.md) |
+| Solo intensidad relativa y exclusión de secretos de los registros | [sensors.c](firmware/main/sensors.c), [contratos](contracts/EMPAREJAMIENTO.md) y [AGENTS.md](AGENTS.md) | Inspección de código y contrato. INMP441 pendiente tras el fallo de SCK en [H01](docs/pruebas/resultados/2026-11-28-H01-inmp441.md) |
 
-Para cerrar la seguridad faltan el servidor y el cliente TLS con huella (T02/T03), el login con PBKDF2 (T05) y la revisión de seguridad ([#16](https://github.com/wmrDev/agentic-iot-pet/issues/16)). Hasta entonces las pruebas de rechazo existen solo en simulación.
+La revisión de seguridad [Q02 #16](https://github.com/wmrDev/agentic-iot-pet/issues/16) y las comprobaciones físicas E02 y E08 siguen pendientes.
 
 ## 6. Tabla de pruebas
 
@@ -168,13 +157,13 @@ Estados: **PASÓ EN HARDWARE**, **PASÓ EN SIMULADOR**, **COMPILA** (solo compil
 
 | Prueba | Qué se verifica | Estado | Registro o ficha |
 |---|---|---|---|
-| **Login** | Acceso correcto, rechazo de contraseña incorrecta, sin sesión no se ve el estado | **NO EJECUTADA** (no hay login implementado) | Ficha [E02](docs/pruebas/eva02/FICHAS.md) |
-| **Lecturas** | Lectura actual y guardada en Room | **NO EJECUTADA** (sin enlace ni Room) | Ficha [E03](docs/pruebas/eva02/FICHAS.md) |
+| **Login** | Acceso correcto, rechazo de contraseña incorrecta, sin sesión no se ve el estado | **TEST AUTOMÁTICO** en JVM; E02 **NO EJECUTADA** | [Login](docs/pruebas/resultados/2026-11-29-T05-login-local.md) · ficha [E02](docs/pruebas/eva02/FICHAS.md) |
+| **Lecturas** | Lectura actual y guardada en Room | **TEST AUTOMÁTICO** de Room y eventos; E03 **NO EJECUTADA** | [Room](docs/pruebas/resultados/2026-11-30-t05-room.md) · [eventos](docs/pruebas/resultados/2026-11-30-sync-impl.md) · ficha [E03](docs/pruebas/eva02/FICHAS.md) |
 | Lecturas: formato del estado | `state.json` se decodifica y se codifica | **PASÓ EN SIMULADOR** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) |
-| **Comandos con ACK** | Orden `expression.set` aplicada y respuesta `applied` correlacionada | Simulado: **PASÓ EN SIMULADOR** (21 casos de autoridad y JSON, 0 fallos). Con la placa: **NO EJECUTADA** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · ficha [E07](docs/pruebas/eva02/FICHAS.md) |
+| **Comandos con ACK** | Orden `expression.set` aplicada y respuesta `applied` correlacionada | **PASÓ EN SIMULADOR** (HTTPS/QEMU). Con la placa: **NO EJECUTADA** | [Órdenes #70](docs/pruebas/resultados/2026-11-30-fw-ordenes.md) · ficha [E07](docs/pruebas/eva02/FICHAS.md) |
 | **Rechazo 401** | Sin credencial: código `UNAUTHENTICATED` (HTTP 401 según el contrato) y sin datos | Simulado: **PASÓ EN SIMULADOR**. Con la placa: **NO EJECUTADA** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · ficha [E08](docs/pruebas/eva02/FICHAS.md) |
 | **Rechazo 409** | Códigos del contrato con HTTP 409: `BUSY`, `STALE_*`, `LEASE_EXPIRED`, `ID_CONFLICT` sin segundo efecto | Simulado: **PASÓ EN SIMULADOR** (un propietario y un `BUSY` en adquisiciones concurrentes; permiso vencido a 6.000 ms). Con la placa: **NO EJECUTADA** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · ficha [E08](docs/pruebas/eva02/FICHAS.md) |
-| **Reconexión** | Corte de Wi-Fi, placa autónoma, recuperación de lecturas sin duplicados | **NO EJECUTADA** (sin enlace ni reconexión en la app) | Ficha [E09](docs/pruebas/eva02/FICHAS.md) |
+| **Reconexión** | Corte de Wi-Fi, placa autónoma, recuperación de lecturas sin duplicados | **TEST AUTOMÁTICO** del presentador; E09 **NO EJECUTADA** | [Reconexión #72](docs/pruebas/resultados/2026-11-30-reconexion.md) · ficha [E09](docs/pruebas/eva02/FICHAS.md) |
 | **Dos dispositivos** · instalación | Misma APK en INFINIX (Android 14) y Galaxy S24 Ultra (Android 16) | **PASÓ EN HARDWARE** (solo Android; Galaxy informado por el equipo, sin captura de esa jornada) | [E01 del 28-11](docs/pruebas/resultados/2026-11-28-EVA02-E01-infinix-galaxy.md) · [INFINIX](docs/pruebas/resultados/2026-11-26-T00-base-aplicaciones.md) · [Galaxy](docs/pruebas/resultados/2026-11-26-E01-galaxy.md) |
 | **Dos dispositivos** · funciones con la placa | Login, lecturas, comandos y rechazos en ambos teléfonos | **NO EJECUTADA** | Fichas E02 a E09 |
 | **Banco** · placa sola | Arranque y puerto USB estable (tras cargar el firmware la app no arrancó hasta reconectar el USB, según el registro) | **PASÓ EN HARDWARE** | [T00 USB, 28-11](docs/pruebas/resultados/2026-11-28-T00-prueba-usb.md) |
@@ -182,11 +171,11 @@ Estados: **PASÓ EN HARDWARE**, **PASÓ EN SIMULADOR**, **COMPILA** (solo compil
 | **Banco** · OLED SH1106 | Pantalla a 100 y 400 kHz | **PASÓ EN HARDWARE** | [H01 OLED](docs/pruebas/resultados/2026-11-28-H01-oled.md) |
 | **Banco** · cara parpadeando | Demo de la expresión en la OLED | **PASÓ EN HARDWARE** (demo de banco) | [H01 parpadeo](docs/pruebas/resultados/2026-11-28-H01-oled-parpadeo.md) |
 | **Banco** · micrófono INMP441 | Nivel relativo con silencio y palmadas | **FALLÓ** (estación 2.3 sin aprobar; diagnóstico en curso) | [H01 INMP441](docs/pruebas/resultados/2026-11-28-H01-inmp441.md) |
-| Firmware principal | Lógica autónoma y tests Unity | **COMPILA**; **NO EJECUTADA** en la placa | [Compilación, 27-11](docs/pruebas/resultados/2026-11-27-compilacion-firmware-maximiliano.md) · [T04 en placa](docs/pruebas/T04_PLACA.md) |
+| Firmware principal | Lógica autónoma y tests Unity | **COMPILA** y **PASÓ EN SIMULADOR** en QEMU para T04/D14; banco **NO EJECUTADO** | [T04/D14](docs/pruebas/resultados/2026-11-30-t04-d14.md) · [T04 en placa](docs/pruebas/T04_PLACA.md) |
 | Mockup de la interfaz | Login, lecturas, umbral, aviso y estados de error | **PASÓ EN SIMULADOR** (20/20 en navegador); OLED físico: **NO EJECUTADA** | [V01](docs/pruebas/resultados/2026-11-27-V01-mockup.md) |
-| Consumo de placa y teléfono | Corriente por modo | **NO EJECUTADA** (sin instrumento elegido) | [CONSUMO.md](docs/pruebas/eva02/CONSUMO.md) · fichas E10 y E11 |
+| Consumo de placa y teléfono | Corriente por modo | **NO EJECUTADA** (montaje seguro con DT-830B por confirmar) | [CONSUMO.md](docs/pruebas/eva02/CONSUMO.md) · fichas E10 y E11 |
 
-**Lo que estas pruebas no demuestran:** que Android y la placa se comuniquen, que la seguridad TLS funcione ni que el consumo sea aceptable.
+Quedan pendientes la integración Android↔placa, la verificación TLS en la placa y las mediciones de consumo.
 
 ---
 
@@ -194,19 +183,17 @@ Estados: **PASÓ EN HARDWARE**, **PASÓ EN SIMULADOR**, **COMPILA** (solo compil
 
 ### Estado real
 
-El diseño inicial fue aprobado el **17 de noviembre de 2026**. T00 incorpora una pantalla compartida de bienvenida para Android y Windows, un arranque de consola para el simulador, el Gradle Wrapper y un firmware mínimo de diagnóstico USB (`firmware/`, PRUEBA_USB) que compila para ESP32-S3 y **se cargó en la placa el 28-11-2026 con USB estable** ([registro](docs/pruebas/resultados/2026-11-28-T00-prueba-usb.md)). [Entornos y comandos](docs/equipo/ENTORNOS.md) · [Traspaso](docs/equipo/TRASPASO.md).
+T00 dejó el Gradle Wrapper y el diagnóstico de USB comprobado en banco. T01 fijó el contrato y la autoridad simulada. En b467621, T02 incorporó identidad, almacenes seguros y alta; T03 añadió el cliente, el servidor, las órdenes v1 y la batería de conformidad. T04/D14 cuenta con lógica local verificada en QEMU. T05 incorporó acceso local, Room y sincronización de eventos; T06 aporta la reconexión. La réplica Android → Windows sigue deshabilitada en producción mientras estén abiertas las decisiones D13. [Evidencia por nivel](docs/entrega/EVA2.md) · [Decisiones](docs/equipo/DECISIONES.md).
 
-T01 verifica en Kotlin el contrato JSON y el permiso temporal de control con un reloj simulado. [Resultados de T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md).
-
-Repositorio compartido: https://github.com/wmrDev/agentic-iot-pet. La preparación de OpenSpec y GitHub no implementa funciones de producto ni implica llamadas de IA pagadas.
+Maximiliano coordina el banco y la verificación en dos Android con la misma revisión. Walther integra el informe y Winderson prepara las capturas del mockup. [Plan de banco](docs/pruebas/eva02/README.md) · [Guion](docs/entrega/GUION.md).
 
 ### Empieza aquí
 
 1. Lee la [guía del equipo](docs/equipo/INICIO_EQUIPO.md) y asignen los roles A/B/C.
 2. Consulta el [diseño aprobado](docs/superpowers/specs/2026-11-17-diseno-software.md).
-3. Revisa el [plan por entregas](docs/superpowers/plans/2026-11-17-desarrollo-integrado.md). La primera tarea es T00; T00-V comprueba pronto los riesgos de voz.
+3. Revisa el [plan por entregas](docs/superpowers/plans/2026-11-17-desarrollo-integrado.md) y el [corte EVA2](docs/entrega/EVA2.md).
 4. Registra el entorno siguiendo [ENTORNOS.md](docs/equipo/ENTORNOS.md).
-5. Abre Claude o Codex en esta carpeta y asigna **una tarea identificada**, con sus límites y verificación.
+5. Para el banco, sigue las [fichas E02–E09](docs/pruebas/eva02/FICHAS.md). Para el informe y la demo, sigue el [issue #30](https://github.com/wmrDev/agentic-iot-pet/issues/30).
 
 ### Documentación canónica
 

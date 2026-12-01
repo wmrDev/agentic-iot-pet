@@ -9,7 +9,7 @@ Estado: **NO EJECUTADA**. Este plan fija método, condiciones y registro. Un val
 Elegir uno y anotar marca y modelo en [DISPOSITIVOS.md](DISPOSITIVOS.md#instrumentos):
 
 1. **Medidor USB en línea que deje pasar datos** entre el puerto del PC (o un hub USB alimentado) y la placa. No figura en el inventario: conseguirlo es una decisión del equipo, no de este plan.
-2. **Multímetro en serie** en la línea de 5 V mediante un adaptador USB con borneras o un cable preparado para ello. Empezar siempre por la escala mayor. En C5 y C6 (Wi-Fi y amplificador activos) usar la **escala de 10 A**, no la de mA, para no fundir el fusible de mA. No abrir el circuito en la línea de 3,3 V con la placa conectada al PC.
+2. **DT-830B en serie** (confirmar instrumento, escala y montaje antes de medir) en la línea de 5 V mediante un adaptador USB con borneras o un cable preparado para ello. Empezar siempre por la escala mayor. En C5 y C6 (Wi-Fi y amplificador activos) usar la **escala de 10 A**, no la de mA, para no fundir el fusible de mA. No abrir el circuito en la línea de 3,3 V con la placa conectada al PC.
 
 La SuperMini tiene un solo USB-C para alimentación y consola USB Serial/JTAG (ver la preparación común de [FICHAS.md](FICHAS.md)). Con log serie, la placa se alimenta desde el PC o un hub alimentado; con fuente externa (la fuente USB-C 5 V / 3 A está **por adquirir** según el [inventario](../../hardware/INVENTARIO.md)), la sesión va sin log y se registra aparte. Anotar en cada fila la fuente real.
 

@@ -2,7 +2,7 @@
 
 Preparación del issue [#29 EVA02-02](https://github.com/wmrDev/agentic-iot-pet/issues/29), que es el corte EVA_02 de [#15 Q01](https://github.com/wmrDev/agentic-iot-pet/issues/15), [#16 Q02](https://github.com/wmrDev/agentic-iot-pet/issues/16) y [#17 V03](https://github.com/wmrDev/agentic-iot-pet/issues/17).
 
-**Estado: todas las fichas están NO EJECUTADAS.** Estos documentos fijan procedimiento, datos y evidencia antes de probar; no registran resultados. Responsable nominal: Maximiliano. Revisor: Winderson o Walther, distinto de quien ejecute cada caso.
+**Estado: E02–E12 NO EJECUTADAS.** E01 tiene un [registro previo con la APK inicial](../resultados/2026-11-28-EVA02-E01-infinix-galaxy.md). Estos documentos fijan procedimiento, datos y evidencia antes de probar; no registran resultados. Responsable nominal: Maximiliano. Revisor: Winderson o Walther, distinto de quien ejecute cada caso.
 
 ## Documentos
 
@@ -27,7 +27,7 @@ Cada ejecución genera un registro propio en `docs/pruebas/resultados/` con la [
 
 ## Reglas de evidencia
 
-- **Tres registros distintos.** Una prueba de banco (placa sola), una simulada (simulador o proveedor simulado) y una integrada (Android con la placa real) nunca comparten registro ni estado. Un caso integrado solo puede quedar `PASÓ EN HARDWARE` si se ejecutó con la ESP32-S3 real.
+- **Registros distintos.** Guardar por separado banco de placa (incluido un cliente de diagnóstico de PC), simulación, instalación física solo Android e integración Android↔ESP32-S3 real.
 - **Misma revisión.** Los casos E02–E11 en INFINIX y Galaxy usan la misma APK (SHA-256 registrado) y el mismo firmware (commit y hash de imagen). Si cambia uno, se repiten los casos afectados en ambos teléfonos.
 - **Datos sintéticos.** Usuario, contraseña y nombre de dispositivo de prueba se generan para el ensayo y no se copian en las fichas ni en capturas. Recortar o tapar contraseñas, tokens, números de serie, IMEI y notificaciones personales.
 - **Sin privacidad ajena.** Fotos del montaje sin rostros ni pantallas de otras personas. El iPhone 14 solo documenta el ensayo (foto o vídeo); no es un dispositivo bajo prueba.

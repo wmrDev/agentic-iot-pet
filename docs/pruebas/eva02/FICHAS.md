@@ -1,24 +1,14 @@
 # Fichas de prueba EVA_02
 
-Estado de todas las fichas: **NO EJECUTADA**. Índice y reglas en [README.md](README.md).
-
-Cada ficha se ejecuta en **INFINIX ZERO 30 5G** y **Galaxy S24 Ultra** con la misma revisión, salvo que indique otra cosa. Antes de cada sesión, completar la cabecera de [DISPOSITIVOS.md](DISPOSITIVOS.md) y anotar en el registro el SHA-256 de la APK y el commit del firmware.
-
-Las operaciones de umbral, aviso y confirmación las define T04 (#8). Los nombres que aparecen aquí (`config.set`, `alert.set`, `Confirmation`) vienen del plan aprobado. Antes de ejecutar, contrastarlos con el contrato vigente en `contracts/` y corregir la ficha si difieren.
+**E02–E12: NO EJECUTADAS.** E01 tiene un [registro previo de instalación de la APK inicial](../resultados/2026-11-28-EVA02-E01-infinix-galaxy.md). Hay que repetirla con la APK que se lleve al banco. [Índice y reglas](README.md).
 
 ## Preparación común
 
-- Red local propia (router o hotspot) sin otros dispositivos ajenos; anotar banda y si es hotspot de qué teléfono.
-- **Alimentación y log comparten el único USB-C de la SuperMini.** Ese conector lleva la alimentación y la consola USB Serial/JTAG, así que no es posible alimentar desde una fuente externa de 5 V y ver a la vez el log serie en el PC sin un adaptador UART en pines todavía no verificados. Por eso:
-  - En las sesiones con log, alimentar desde el puerto del PC o desde un hub USB alimentado, opcionalmente con un medidor USB en línea que deje pasar datos.
-  - Si se necesita alimentación externa (por ejemplo, la fuente USB-C 5 V / 3 A, que según el [inventario](../../hardware/INVENTARIO.md) está **por adquirir**), hacerlo en una sesión separada sin log serie y registrar qué evidencia sustituye al log.
-  - Anotar siempre en el registro la fuente real usada (puerto del PC, hub alimentado con su modelo, o fuente externa) y si había log.
-- Monitor serie del firmware abierto en el PC y guardado a archivo (`idf.py -p <puerto> monitor | tee <archivo>.log` o equivalente), para correlacionar con Android, en las sesiones con log.
-- Reloj de referencia: anotar la hora del PC al iniciar el log y la hora mostrada por cada teléfono, para alinear eventos.
-- Credenciales y certificados de prueba generados para el ensayo, fuera de Git (ver contrato, «Transporte e identidad»).
-- Cada ficha declara su **entorno** (banco, simulado o integrado), que se copia al campo «Entorno» de la [plantilla](../PLANTILLA_RESULTADO.md). Banco e integrado son ejecuciones físicas; simulado usa el simulador o un proveedor simulado. Nunca se mezclan en un mismo registro.
-
----
+1. Fijar la misma revisión de firmware y la misma APK para toda la ronda. En [DISPOSITIVOS.md](DISPOSITIVOS.md), anotar commits, hashes SHA-256 de la imagen y APK, versión de ESP-IDF, SO, API y ABI. Instalar la APK con E01 en INFINIX ZERO 30 5G (Android 14) y Galaxy S24 Ultra (Android 16).
+2. Maximiliano verifica alimentación, pinout y periféricos según H01. La consola y la alimentación del PC comparten el USB-C de la SuperMini. Registrar fuente, presencia de consola y reloj de referencia. Con fuente externa, registrar la evidencia alternativa al log.
+3. Preparar Wi-Fi local controlado sin aislamiento entre clientes. Registrar banda, tipo de red y si el hotspot debe mantenerse activo al cortar el enlace. Mantener la placa alimentada durante los cortes.
+4. Aprovisionar por USB con el [banco de identidad HTTPS](../resultados/2026-11-30-fw-identidad-https.md#procedimiento-de-banco) y [emparejamiento](../resultados/2026-11-30-fw-emparejamiento.md#banco-físico--no-ejecutada). Con un Android autorizado, emitir una oferta nueva para el segundo según el [contrato de alta](../../../contracts/EMPAREJAMIENTO.md#ofertas-siguientes-post-v1pairoffers). Si la pantalla no emite ofertas, usar el cliente autorizado de banco y anotarlo. Verificar siempre la huella SPKI. Usar datos de prueba y excluir contraseñas, ofertas QR, credenciales, claves y certificados de Git, logs y capturas.
+5. Usar un registro por caso y teléfono con la [plantilla](../PLANTILLA_RESULTADO.md). Copiar los campos de observado y evidencia de cada ficha. Un caso que requiere una pantalla, ruta o periférico ausente conserva **NO EJECUTADA** con el motivo. Registrar por separado la ejecución con placa sola, la integrada Android↔placa y cualquier simulación.
 
 ## E01 · Identificación, instalación y permisos
 
@@ -37,149 +27,124 @@ Las operaciones de umbral, aviso y confirmación las define T04 (#8). Los nombre
 - **Evidencia:** hash, captura de «Acerca del teléfono» sin IMEI ni serie, captura de la app abierta.
 - **No demuestra:** conexión con la placa ni funcionamiento de ninguna función.
 
-## E02 · Acceso local (login)
+## E02 · Acceso local y alta
 
-- **Matriz / issue:** P04 parcial · #5, #9, #10.
-- **Objetivo:** acceso con la credencial correcta y rechazo sin filtrar datos.
-- **Entorno:** integrado (Android real con la ESP32-S3 real). Una repetición contra el simulador se registra aparte como simulada.
-- **Pasos:**
-  1. Abrir la app sin sesión y comprobar que no muestra estado ni lecturas de la placa.
-  2. Introducir una contraseña incorrecta tres veces; anotar mensaje, tiempo de respuesta y si hay espera o bloqueo.
-  3. Introducir la contraseña correcta; anotar tiempo hasta ver el estado.
-  4. Cerrar sesión y comprobar que el estado deja de mostrarse.
-- **Esperado:** solo el acceso correcto revela estado; el mensaje de error no indica si existe el usuario.
-- **Negativo:** en el log serie, confirmar que la placa no aplica órdenes de una sesión cerrada (respuesta `UNAUTHENTICATED` o equivalente).
-- **Evidencia:** capturas de cada estado (tapar la contraseña), extracto del log serie.
-- **No demuestra:** robustez frente a fuerza bruta ni seguridad del almacenamiento de la credencial (eso es #16).
+- **Estado:** NO EJECUTADA · **Entorno:** Android para el login e integrado Android↔placa para el alta · #5, #9, #10.
+- **Previo:** instalación limpia o cuenta de prueba identificada; placa aprovisionada y oferta vigente para Android.
 
-## E03 · Lectura actual y lectura guardada
+1. Abrir sin sesión y verificar que la pantalla de conexión y sus acciones quedan fuera del alcance.
+2. Realizar cinco intentos incorrectos con el usuario de prueba. Verificar el rechazo uniforme, el bloqueo de 30 s y que girar el teléfono durante el bloqueo conserva la restricción.
+3. Pasado el bloqueo, entrar con las credenciales correctas. En Android, denegar la cámara al pulsar «Escanear» y pegar una oferta fresca. Repetir el escaneo con permiso concedido en una ejecución con una oferta nueva.
+4. Completar el alta según el [banco de emparejamiento](../resultados/2026-11-30-fw-emparejamiento.md#banco-físico--no-ejecutada). Confirmar con un toque nuevo dentro de 15 s. Consultar estado y cerrar sesión. Verificar que desaparecen la vista y las acciones de conexión.
 
-- **Matriz / issue:** P02 parcial (estímulos de contacto y ruido controlado); la comparación de lectura actual y guardada no tiene ID propio en la [matriz](../MATRIZ.md) · #6, #9.
-- **Objetivo:** la app muestra la lectura vigente y el historial guardado coincide con lo emitido por la placa.
-- **Entorno:** integrado (Android real con la ESP32-S3 real). Una repetición contra el simulador se registra aparte como simulada.
-- **Pasos:**
-  1. Con sesión iniciada, generar estímulos conocidos: tocar el TTP223 cinco veces y producir ruido controlado (palmada a distancia fija, anotada) tres veces.
-  2. Anotar hora y valor mostrados en la app para cada estímulo.
-  3. Abrir el historial y comparar con el log serie: cantidad de eventos, orden y marcas de tiempo.
-  4. Cerrar y reabrir la app; comprobar que el historial persiste.
-- **Esperado:** cada evento del log aparece una vez en el historial; la lectura actual se actualiza a la frecuencia de telemetría (1 muestra/s).
-- **Negativo:** sin estímulos durante 60 s, el historial no inventa eventos.
-- **Evidencia:** tabla estímulo → log serie → app; capturas.
-- **No demuestra:** recuperación tras corte (E09).
+- **Esperado:** el login habilita el acceso local. El alta queda pendiente hasta el toque y solo se guarda tras el 200 autenticado. Cerrar sesión bloquea la vista local. La revocación de la credencial de placa se comprueba en E08.
+- **Fallo:** acceso sin sesión, usuario distinguible por mensaje, bloqueo eludido al rotar, alta sin toque, estado autenticado visible antes del alta o controles disponibles tras salir.
+- **Observado por Android:** ______ · **Evidencia:** ______ (capturas saneadas, cronología y resultado del alta).
+
+## E03 · Estado actual y lectura guardada
+
+- **Estado:** NO EJECUTADA · **Entorno:** integrado Android↔placa · #6, #9, #28.
+- **Previo:** E02, INMP441 validado para el tramo de intensidad, UI consumiendo el flujo de muestras e historial para el recorrido completo. En el corte b467621 se puede probar la consulta de estado desde la pantalla de conexión. La ruta de eventos y Room están disponibles en sus capas de producto; verificar su cableado a la app antes de evaluar el historial.
+
+1. En Android, abrir Conexión y registrar el estado autenticado y el dispositivo seleccionado.
+2. Anotar un estímulo de toque o cambio de estudio confirmado por la placa y comparar el evento con la página autenticada siguiendo [#71](../resultados/2026-11-30-sync-impl.md#banco--corte-de-red-de-cinco-minutos-con-la-placa). Registrar arranque y secuencia. Si se necesita un cliente de banco, consignar esa lectura aparte.
+3. Cuando esté habilitado el recorrido de lecturas, generar ruido controlado a distancia registrada, comparar la muestra actual con una guardada y cerrar y reabrir la app para comprobar persistencia.
+
+- **Esperado:** estado de la placa emparejada. Eventos confirmados una vez por dispositivo, arranque y secuencia, con cursor durable y brecha visible cuando corresponda. La intensidad de muestra es relativa (0–1).
+- **Fallo:** estado de otra placa, dato obsoleto mostrado como actual, evento duplicado, historial perdido o brecha ocultada. Si falta la ruta de muestras o la vista, el tramo correspondiente queda NO EJECUTADO.
+- **Observado por Android:** ______ · **Evidencia:** ______ (captura, arranque, secuencia y comparación de datos).
 
 ## E04 · Ajuste de umbral
 
-- **Matriz / issue:** P03 · #6, #8.
-- **Objetivo:** cambiar el umbral con validación de rango y ver el estado aplicado.
-- **Entorno:** integrado (Android real con la ESP32-S3 real). Una repetición contra el simulador se registra aparte como simulada.
-- **Rango de referencia (T04):** intensidad relativa normalizada; umbral válido `(0, 1]`, histéresis inicial 0,05. No etiquetar valores como dB.
-- **Pasos:**
-  1. Anotar el umbral actual mostrado por la app y el que reporta la placa en el log.
-  2. Cambiar a 0,50; si el cambio exige confirmación física, ejecutar E05.
-  3. Verificar que la app muestra el valor solo después de la respuesta aplicada.
-  4. Producir ruido por debajo y por encima del umbral nuevo; anotar reacción.
-- **Esperado:** la placa reacciona según el nuevo umbral; la app nunca muestra éxito antes de la confirmación.
-- **Negativos:** intentar 0, 1,5, un valor negativo y un texto. Todos rechazados (`INVALID_MESSAGE` o validación en la app) sin cambiar el umbral vigente.
-- **Evidencia:** capturas antes y después, extracto del log con la solicitud y la respuesta.
-- **No demuestra:** calibración acústica absoluta.
+- **Estado:** NO EJECUTADA · **Entorno:** integrado Android↔placa · #6, #8.
+- **Previo:** E02 e INMP441 verificado. Disponer de la orden `config.set` expuesta en el firmware y de su control en la APK. En b467621, #70 expone `expression.set` en v1. Si falta `config.set`, registrar el tramo integrado como NO EJECUTADO y usar [T04 en placa](../T04_PLACA.md) para validar la lógica local por separado.
 
-## E05 · Toque de confirmación
+1. Anotar umbral e histéresis vigentes y obtener permiso de control.
+2. Solicitar un umbral válido, por ejemplo 0,50 con histéresis inferior. Ejecutar E05 antes de dar el cambio por aplicado.
+3. Confirmar el valor por estado, y comprobar la reacción con estímulos por debajo y por encima del umbral.
+4. Solicitar umbral cero, superior a uno y una combinación donde umbral menos histéresis sea menor o igual a cero. Si la UI impide el envío, registrar ese resultado de UI por separado.
 
-- **Matriz / issue:** P12 parcial · #8.
-- **Objetivo:** solo la confirmación vigente de la operación actual produce un efecto.
-- **Entorno:** integrado (Android real con la ESP32-S3 real). Una repetición contra el simulador se registra aparte como simulada.
-- **Referencia (T04):** `Confirmation` dura 15 000 ms; estados `pending/applied/cancelled`.
-- **Pasos:**
-  1. Solicitar desde la app un cambio protegido (umbral o aviso).
-  2. **Caso A:** tocar el TTP223 dentro del plazo. Esperado: `applied`, un solo efecto.
-  3. **Caso B:** no tocar; cronometrar. Esperado: `cancelled` al vencer, sin efecto.
-  4. **Caso C:** con una sesión de estudio en curso, tocar dos veces seguidas dentro del plazo. Esperado: un solo efecto y la sesión de estudio **no** queda pausada, aunque el doble toque sea el gesto de pausa. Anotar el estado de la sesión antes y después.
-  5. **Caso D:** mantener el toque desde antes de solicitar. Esperado: no confirma hasta soltar y tocar de nuevo.
-- **Esperado:** cada caso con su resultado; tiempo de vencimiento observado cercano a 15 s.
-- **Evidencia:** vídeo del iPhone 14 mostrando placa y teléfono a la vez; log serie.
-- **No demuestra:** comportamiento durante relevo Android/Windows (P12 completo, T06).
+- **Esperado:** cambio atómico tras toque válido. Una configuración inválida se rechaza con `INVALID_MESSAGE` cuando llega a la placa y no altera lo guardado. [Contrato T04](../../../contracts/ESTUDIO_Y_EVENTOS.md#órdenes-nuevas-en-post-v1commands).
+- **Fallo:** éxito antes del toque, mutación parcial o inválida, o reacción incompatible con el umbral y la histéresis vigentes.
+- **Observado por Android:** ______ · **Evidencia:** ______ (estado antes/después, estímulos y respuesta saneada).
 
-## E06 · Aviso manual y retorno al modo automático
+## E05 · Confirmación física de cambios protegidos
 
-- **Matriz / issue:** P03 parcial · #8, #10.
-- **Entorno:** integrado (Android real con la ESP32-S3 real). Una repetición contra el simulador se registra aparte como simulada.
-- **Pasos:**
-  1. Con la placa en modo automático, activar el aviso manual desde la app (`alert.set` o nombre vigente).
-  2. Observar LED, OLED y sonido; anotar tiempo entre la acción y el efecto.
-  3. Producir ruido por encima del umbral; comprobar que el modo manual no se superpone ni duplica el aviso.
-  4. Volver al modo automático desde la app y repetir el ruido.
-- **Esperado:** el aviso manual se aplica una vez; al volver, la reacción automática funciona con el umbral vigente.
-- **Negativo:** enviar «volver a automático» dos veces; un solo cambio de estado.
-- **Evidencia:** vídeo, log serie, capturas de la app en cada modo.
+- **Estado:** NO EJECUTADA · **Entorno:** integrado Android↔placa · #8.
+- **Previo:** E02, TTP223 verificado, permiso vigente y orden protegida soportada. El toque de alta de E02 se registra aparte. Reutilizar los bordes de [T04/D14 en placa](../T04_PLACA.md#d14--cierre-escritura-de-la-marca-y-vencimiento).
 
-## E07 · Correlación de solicitudes y respuestas
+1. Solicitar umbral o aviso y observar señal en placa y estado `pending_confirmation` sin efecto aplicado.
+2. Hacer una pulsación nueva y soltar antes de 15 s. Consultar `GET /v1/state` para verificar estado final y efecto único.
+3. Repetir con una solicitud nueva por variante: sin toque, contacto iniciado antes de reservar, contacto soltado al vencer o después, y segundo toque durante una sesión.
+4. Repetir perdiendo el permiso durante la espera. Registrar la cancelación o el bloqueo del recorrido si esa integración no está en la revisión.
 
-- **Matriz / issue:** P05 parcial · #6.
-- **Objetivo:** cada solicitud de Android tiene una única respuesta identificable en la placa.
-- **Entorno:** integrado (Android real con la ESP32-S3 real). Una repetición contra el simulador se registra aparte como simulada.
-- **Precondiciones:**
-  - La app adquiere el control con `POST /v1/control/acquire` y lo renueva cada 2 000 ms con `/v1/control/renew` (el permiso dura 6 000 ms). Anotar el `lease_epoch` recibido y cualquier cambio durante la prueba.
-  - **Dependencia de #6:** la app todavía no tiene un registro de diagnóstico que muestre `request_id`, `sequence`, `lease_epoch` y código de respuesta. Si al ejecutar no existe, los pasos que lo usan quedan `NO EJECUTADA` con ese motivo; no se reconstruyen los valores a mano.
-- **Pasos:**
-  1. Activar en la app el registro de diagnóstico que muestre `request_id`, `sequence`, `lease_epoch` y código de respuesta (sin el encabezado Authorization).
-  2. Enviar diez órdenes `expression.set` con duraciones distintas entre 100 y 5 000 ms.
-  3. Emparejar en una tabla `request_id` del teléfono con la línea del log serie y la respuesta recibida.
-  4. Medir tiempo entre envío y respuesta aplicada con el enlace ya establecido; medir aparte la primera conexión TLS.
-- **Esperado:** diez pares completos, sin huecos ni duplicados; meta inferior a 1 s con enlace establecido.
-- **Evidencia:** tabla de correlación, extractos de ambos logs.
-- **No demuestra:** comportamiento con pérdida de paquetes (E09).
+- **Esperado:** una sola reserva, toque nuevo y dentro del plazo, y estado applied una sola vez. Al vencer, queda cancelled sin aplicar. Un toque tardío que pertenecía a la reserva tampoco activa un gesto local. El permiso perdido no autoriza el cambio. [Contrato T04](../../../contracts/ESTUDIO_Y_EVENTOS.md#respuestas).
+- **Fallo:** cambio antes del toque, duplicación, aplicación fuera de la ventana o con permiso vencido, o gesto local provocado por el toque tardío reservado.
+- **Observado por Android:** ______ · **Evidencia:** ______ (vídeo conjunto y cronología por variante).
 
-## E08 · Rechazos de seguridad sin activar el aviso
+## E06 · Aviso manual y vuelta a automático
 
-- **Matriz / issue:** P04, P05, A02 · #5, #6, #16.
-- **Objetivo:** ninguna solicitud no autorizada o inválida produce efecto ni revela estado.
-- **Entorno:** integrado (cliente HTTPS del PC contra la ESP32-S3 real). La misma batería contra el simulador (A02) se registra aparte como simulada.
-- **Herramienta:** cliente HTTPS del PC (por ejemplo `curl` con el certificado de prueba) en la misma red. No usar opciones que desactiven la verificación TLS en los casos que deben pasar.
-- **Precondiciones:**
-  - Para los casos que necesitan permiso vigente, el cliente de prueba adquiere el control con `POST /v1/control/acquire` y lo renueva cada 2 000 ms con `/v1/control/renew`. Anotar el `lease_epoch` recibido. Si no hay forma de renovar cada 2 s desde el PC, enviar cada solicitud dentro de los 6 000 ms siguientes a la adquisición o renovación y anotar el tiempo transcurrido.
-  - Para ver `request_id`, `sequence` y `lease_epoch` del lado de la app se depende del registro de diagnóstico de #6; si no existe, esos datos se toman solo del cliente del PC y del log serie, y la parte de la app queda `NO EJECUTADA`.
-- **Casos:** una fila por caso y un único resultado esperado por fila.
+- **Estado:** NO EJECUTADA · **Entorno:** integrado Android↔placa · #8, #10.
+- **Previo:** E02, E05, INMP441, LED, OLED y MAX98357A con parlante comprobados. Verificar soporte de `alert.set` en la APK y en la ruta de órdenes. El aviso local se puede verificar por separado con [T04 en placa](../T04_PLACA.md).
 
-| ID | Solicitud | Respuesta esperada (contrato) |
-|---|---|---|
-| E08a | Sin `Authorization` | 401 `UNAUTHENTICATED`, sin datos de estado |
-| E08b | Credencial revocada | 401 `UNAUTHENTICATED`, sin datos de estado ni resultados anteriores |
-| E08c | Credencial válida del cliente B con el `client_id` del cliente A en el cuerpo | 403 `CLIENT_MISMATCH`, aunque el cuerpo traiga una época válida |
-| E08d | Cliente que verifica contra un certificado distinto al emparejado | La conexión no se establece; la app no envía la orden |
-| E08e | JSON con clave repetida | 400 `INVALID_MESSAGE` |
-| E08f | JSON con propiedad desconocida | 400 `INVALID_MESSAGE` |
-| E08g | JSON con tipo incorrecto (por ejemplo, `duration_ms` como cadena) | 400 `INVALID_MESSAGE` |
-| E08h | Petición mayor de 1 024 bytes | 413 `MESSAGE_TOO_LARGE` |
-| E08i | `boot_id` anterior tras reiniciar la placa | 409 `STALE_BOOT` |
-| E08j | Reintento exacto (mismo `request_id` y mismo contenido) de una orden aplicada, con la época vigente y el permiso sin vencer | Resultado original (`applied`, mismo `request_id`); contador de efectos igual a 1 |
-| E08k | `request_id` nuevo con una `sequence` ya consumida | 409 `STALE_SEQUENCE` |
-| E08l | Mismo `request_id` con otro contenido | 409 `ID_CONFLICT` |
-| E08m | Orden de un cliente autenticado mientras otro cliente tiene el control | 403 `NOT_OWNER` |
-| E08n | Orden con un `lease_epoch` anterior al vigente (tras liberar y volver a adquirir) | 409 `STALE_EPOCH` |
-| E08o | Orden con la época vigente después de dejar vencer el permiso sin renovar (más de 6 000 ms) | 409 `LEASE_EXPIRED` |
-| E08p | *Opcional, capa de transporte (T02/T03):* cuerpo con `Content-Type` distinto de `application/json` | 415 `UNSUPPORTED_MEDIA_TYPE`. Si la capa de transporte aún no lo implementa, `NO EJECUTADA` con ese motivo |
+1. Desde automático, solicitar `alert.set` con mode manual. Confirmar según E05.
+2. Observar el efecto y provocar ruido por encima del umbral. Anotar si se superpone otro aviso.
+3. Pedir mode auto, confirmar y repetir el estímulo. Si se prueba un reintento exacto, usar el mismo cuerpo e ID bajo el permiso vigente.
 
-- **Esperado:** en los rechazos el OLED, el LED y el parlante no cambian; en E08j no se produce un segundo efecto. Comprobarlo mirando la placa, no solo el código HTTP.
-- **Evidencia:** comando usado (sin credenciales), código y cuerpo de respuesta, línea del log serie, foto o vídeo de la placa sin cambio.
-- **No demuestra:** auditoría completa de seguridad (#16).
+- **Esperado:** modo manual después del toque, sin duplicación del aviso. Al confirmar el retorno, la placa reacciona al umbral vigente. [Contrato T04](../../../contracts/ESTUDIO_Y_EVENTOS.md#órdenes-nuevas-en-post-v1commands).
+- **Fallo:** cambio sin toque, doble efecto o ausencia de reacción automática con el banco de sensores y actuadores previamente validado.
+- **Observado por Android:** ______ · **Evidencia:** ______ (vídeo, estado antes/después y log saneado).
 
-## E09 · Corte de enlace, autonomía, reconexión y recuperación
+## E07 · Orden, ACK y OLED
 
-- **Matriz / issue:** P16 · #8, #9, #28. Solo cuenta además como P15 parcial si el corte deja sin internet (por ejemplo, apagando el router) y se anota que la IA quedó deshabilitada; apagar solo el Wi-Fi del teléfono no cubre P15.
-- **Objetivo:** con la placa alimentada, la sesión sigue sin enlace y al volver se recuperan las lecturas una sola vez.
-- **Entorno:** integrado (Android real con la ESP32-S3 real). Una repetición contra el simulador se registra aparte como simulada.
-- **Pasos:**
-  1. Iniciar una sesión de estudio desde la app; anotar duración objetivo y hora.
-  2. Cortar el enlace sin apagar la placa: apagar Wi-Fi del teléfono o del router (anotar cuál). Cronometrar cinco minutos.
-  3. Durante el corte: producir estímulos conocidos (toques y ruido) y anotar hora; observar que la placa sigue reaccionando y el temporizador avanza.
-  4. Comprobar que la app indica la desconexión y no muestra lecturas nuevas como recibidas.
-  5. Restaurar el enlace; anotar tiempo hasta la reconexión automática.
-  6. Comparar historial de la app con el log serie: muestras recuperadas, duplicados y brechas.
-  7. Repetir aparte con la placa reiniciada durante el corte, para registrar la brecha real (escenario distinto, no se suma al anterior).
-- **Esperado:** al menos 300 muestras recuperadas sin duplicados; estímulos del corte presentes una vez; brechas reales visibles; la sesión no se alarga ni se reinicia.
-- **Negativo:** una orden pendiente de antes del corte no se aplica al reconectar si su permiso venció.
-- **Evidencia:** log serie completo, capturas de la app antes, durante y después, tabla de conteo.
-- **No demuestra:** sincronización con el destino externo local (parte de #28, registrada por Walther).
+- **Estado:** NO EJECUTADA · **Entorno:** banco con cliente HTTPS de PC; integrado solo si la APK bajo prueba origina la orden · #6.
+- **Previo:** E02, pin verificado, OLED y pines comprobados. La vista de conexión de b467621 consulta estado. Si la APK no ofrece la orden ni el diagnóstico requerido, dejar el tramo Android NO EJECUTADO.
+
+1. Usar el [procedimiento de órdenes #70](../resultados/2026-11-30-fw-ordenes.md#banco-t03--no-ejecutado) con las condiciones de permiso y la configuración de OLED allí descritas. Si se prueba desde Android, conservar la misma secuencia de verificación.
+2. Identificar solicitud y respuesta por `request_id` y registrar época y secuencia desde el cliente que las originó. Observar OLED y regreso a la expresión base.
+3. Registrar latencia, heap y pila de OLED según la guía. Medir la latencia sin el log temporal de pila. Separar explícitamente el ACK lógico de la observación física.
+
+- **Esperado:** ACK applied correlacionado y estado lógico conforme a v1; visualmente happy y retorno a idle con OLED habilitada. [Contrato v1](../../../contracts/PROTOCOLO_INICIAL.md#orden-post-v1commands).
+- **Fallo:** ACK con ID ajeno, efecto repetido, cambio sin permiso o ausencia del resultado visual con OLED operativa.
+- **Observado (PC / INFINIX / Galaxy):** ______ · **Evidencia:** ______ (tabla de correlación, vídeo y registro de mediciones).
+
+## E08 · Rechazos sin efecto
+
+- **Estado:** NO EJECUTADA · **Entorno:** banco HTTPS desde PC para los casos de cable; Android↔placa para el caso de identidad de la app · #5, #6, #16.
+- **Previo:** placa aprovisionada, clientes de prueba, OLED/LED/parlante y estado inicial registrados. Para una orden que necesita permiso vigente usar la preparación de [#70](../resultados/2026-11-30-fw-ordenes.md#banco-t03--no-ejecutado).
+
+1. Ejecutar la [batería de conformidad física](../T03-conformidad.md), incluida la credencial desconocida con cuerpo inválido, reinicio, secuencia antigua y orden nueva con época antigua.
+2. Desde cada Android, probar que un destino de prueba con otra huella para la identidad fijada interrumpe TLS. Mantener la verificación habilitada. Comprobar que termina en el estado de identidad cambiada, sin petición HTTP ni reintento automático.
+3. Con el cliente de banco, completar los casos de la tabla con el protocolo vigente y observar los actuadores antes y después. Usar un `request_id` nuevo al cambiar voluntariamente una solicitud, salvo el caso dedicado `ID_CONFLICT`.
+
+| Caso | Esperado | Observado | Evidencia |
+|---|---|---|---|
+| Bearer ausente, desconocido o revocado | 401 `UNAUTHENTICATED` uniforme, sin ID ni estado | | |
+| Bearer válido con `client_id` de otro cliente | 403 `CLIENT_MISMATCH` | | |
+| Clave duplicada, campo extra o tipo inválido | 400 `INVALID_MESSAGE`; el rechazo léxico previo al parser puede llevar `request_id` null | | |
+| Tamaño > 1 024 bytes o Content-Type ajeno | 413 `MESSAGE_TOO_LARGE` o 415 `UNSUPPORTED_MEDIA_TYPE`, en solicitudes separadas | | |
+| Orden de otro arranque o de época anterior con ID y secuencia nuevos | 409 `STALE_BOOT` o `STALE_EPOCH` | | |
+| ID nuevo con secuencia consumida, o ID retenido y cuerpo distinto | 409 `STALE_SEQUENCE` o `ID_CONFLICT` | | |
+| Cliente sin propiedad, o propietario con permiso vencido | 403 `NOT_OWNER` o 409 `LEASE_EXPIRED` según el caso | | |
+| Reintento exacto, retenido y con permiso vigente | ACK original, efecto único | | |
+| Reintento exacto retenido de otra época | Rechazo sin efecto; registrar `STALE_EPOCH` o `STALE_SEQUENCE` y conservar la decisión abierta | | |
+
+- **Fallo:** respuesta que revele estado a un cliente no autorizado, petición HTTP con pin incorrecto, cualquier rechazo que cambie estado u otro efecto en un reintento exacto.
+- **Observado Android (identidad):** ______ · **Evidencia:** ______ (estado de la app, HTTP y log saneado por caso).
+
+## E09 · Corte de cinco minutos, recuperación y eventos
+
+- **Estado:** NO EJECUTADA · **Entorno:** integrado Android↔placa · #8, #9, #11, #28.
+- **Previo:** E02, una sesión local comprobable, cronómetro y alimentación continua de placa. Registrar cursor inicial si la APK consume eventos; si falta esa conexión con Room, separar la consulta de banco.
+
+1. Ejecutar el [corte de cinco minutos de #71](../resultados/2026-11-30-sync-impl.md#banco--corte-de-red-de-cinco-minutos-con-la-placa). Anotar inicio, estímulos funcionales y estado local sin red.
+2. En cada teléfono, seguir el [banco de reconexión #72](../resultados/2026-11-30-reconexion.md#banco-con-esp32-s3--no-ejecutado) para observar reintento, vuelta a red, reanudación y dirección alternativa verificada. Distinguir el corte con pantalla activa del ensayo de pausa/reanudación.
+3. Si la APK consume eventos, comprobar páginas, cursor, deduplicación, brecha y página vacía según #71. Repetir aparte con reinicio de placa y documentar el nuevo `boot_id`.
+4. Tratar el flujo de muestras y la réplica Windows como tramos separados. Mantener NO EJECUTADO el criterio de 300 muestras mientras falte el flujo de muestras, y la réplica de producción mientras D13 permanezca abierto.
+
+- **Esperado:** la placa sigue la sesión local. Android señala el corte y recupera el estado autenticado mediante GET sin reproducir órdenes. Con consumidor disponible, Room incorpora eventos disponibles una vez por arranque y expone brechas. El reinicio separa cursores.
+- **Fallo:** pérdida de autonomía, estado obsoleto presentado como nuevo, falta de recuperación bajo las condiciones de #72, nueva orden automática, duplicación o brecha ocultada.
+- **Observado por Android:** ______ · **Evidencia:** ______ (cronología, capturas, estados/cursores y brechas).
 
 ## E10 · Consumo de la placa
 

@@ -17,7 +17,7 @@ Se actualiza al inicio de cada sesión de pruebas. Un dato sin comprobar se deja
 | Dato | INFINIX ZERO 30 5G | Galaxy S24 Ultra |
 |---|---|---|
 | Aporta | Walther | Winderson |
-| Versión de Android | 14, según Ajustes, preliminar: proviene del registro de T00 en el [PR #31](https://github.com/wmrDev/agentic-iot-pet/pull/31) (rama `codex/t00-apps`, sin fusionar); confirmar | por registrar |
+| Versión de Android | 14; confirmar en la sesión | 16 según lo informado; confirmar en la sesión |
 | Nivel de API | por registrar | por registrar |
 | Arquitectura (ABI) | por registrar | por registrar |
 | Capa del fabricante y versión | por registrar | por registrar |
@@ -65,6 +65,6 @@ Sin ADB: Ajustes → Acerca del teléfono → Información de software. La arqui
 
 | Instrumento | Marca y modelo | Uso |
 |---|---|---|
-| Multímetro | por registrar | Tensión y, si aplica, corriente en serie (E10) |
+| Multímetro | DT-830B identificado en H01; confirmar disponibilidad y escala para E10 | Tensión y, si aplica, corriente en serie (E10) |
 | Medidor USB en línea | por registrar si se consigue; no figura en el inventario | Corriente de la placa (E10) |
 | iPhone 14 | — | Foto y vídeo del ensayo; no es dispositivo bajo prueba |
