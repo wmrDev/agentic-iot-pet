@@ -140,7 +140,7 @@ El único canal serie real es el USB de diagnóstico y de aprovisionamiento inic
 
 | Medida | Dónde | Estado |
 |---|---|---|
-| Login local con PBKDF2-HMAC-SHA256 y sal | [LocalLogin](apps/shared/src/commonMain/kotlin/pet/auth/LocalLogin.kt) | Tests JVM en [#58](docs/pruebas/resultados/2026-11-29-T05-login-local.md); interfaz en Android pendiente |
+| Login local con PBKDF2-HMAC-SHA256 y sal | [LocalLogin](apps/shared/src/commonMain/kotlin/pet/auth/LocalLogin.kt) | Tests JVM en [#58](docs/pruebas/resultados/2026-11-29-T05-login-local.md); interfaz de acceso integrada en la app, sin probar en teléfono (E02) |
 | Credenciales y huella protegidas y respaldo Android desactivado | [AndroidSecretStore](apps/shared/src/androidMain/kotlin/pet/security/AndroidSecretStore.kt), [WindowsSecretStore](apps/shared/src/desktopMain/kotlin/pet/security/WindowsSecretStore.kt) y [manifest](apps/androidApp/src/main/AndroidManifest.xml) | DPAPI probada en Windows; Keystore compilado, pendiente en Android. [#63](docs/pruebas/resultados/2026-11-30-t02-stores.md) |
 | HTTPS con TLS 1.2+ e identidad SPKI SHA-256 fijada | [Contrato](contracts/EMPAREJAMIENTO.md), [identidad firmware](firmware/main/identity.c) y [DeviceClient](apps/shared/src/commonMain/kotlin/pet/device/DeviceClient.kt) | Cliente probado con HTTPS loopback y rechazo antes de HTTP con pin incorrecto. [#64](docs/pruebas/resultados/2026-11-30-t03-client-sim.md) |
 | Alta con oferta de un uso, confirmación física y credencial revocable por cliente | [Contrato](contracts/EMPAREJAMIENTO.md), [pairing.c](firmware/main/pairing.c) y [PairingClient](apps/shared/src/commonMain/kotlin/pet/pairing/PairingClient.kt) | Simulación en Kotlin/QEMU; banco USB, alta, toque y revocación pendientes. [#66](docs/pruebas/resultados/2026-11-30-fw-emparejamiento.md) |
@@ -153,7 +153,7 @@ La revisión de seguridad [Q02 #16](https://github.com/wmrDev/agentic-iot-pet/is
 
 ## 6. Tabla de pruebas
 
-Estados: **PASÓ EN HARDWARE**, **PASÓ EN SIMULADOR**, **COMPILA** (solo compilación), **FALLÓ** y **NO EJECUTADA**. Una prueba integrada (Android real con la placa real) solo puede quedar «PASÓ EN HARDWARE» si usó la ESP32-S3 real; ninguna se ha ejecutado. Las fichas de la jornada EVA_02 ([FICHAS.md](docs/pruebas/eva02/FICHAS.md)) E02 a E12 están sin ejecutar y aún no tienen registro propio (solo E01 tiene el suyo); al ejecutarse, cada una generará el suyo en `docs/pruebas/resultados/`.
+Estados: **PASÓ EN HARDWARE**, **PASÓ EN SIMULADOR**, **TEST AUTOMÁTICO** (tests JVM o Unity sin hardware), **COMPILA** (solo compilación), **FALLÓ** y **NO EJECUTADA**. Una prueba integrada (Android real con la placa real) solo puede quedar «PASÓ EN HARDWARE» si usó la ESP32-S3 real; ninguna se ha ejecutado. Las fichas de la jornada EVA_02 ([FICHAS.md](docs/pruebas/eva02/FICHAS.md)) E02 a E12 están sin ejecutar y aún no tienen registro propio (solo E01 tiene el suyo); al ejecutarse, cada una generará el suyo en `docs/pruebas/resultados/`.
 
 | Prueba | Qué se verifica | Estado | Registro o ficha |
 |---|---|---|---|
