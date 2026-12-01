@@ -1,6 +1,6 @@
 # Contrato de emparejamiento — versión 1
 
-**Estado: aprobado por Walther el 27-11-2026 ([D12](../docs/equipo/DECISIONES.md)).** Responde las diez preguntas abiertas de T02 ([issue #5](https://github.com/wmrDev/agentic-iot-pet/issues/5) y [T02-casos.md](../docs/pruebas/T02-casos.md)). Ninguna ruta, trama USB ni almacenamiento descrito aquí existe todavía en la placa, el simulador ni las apps. Lo que depende de mediciones (costo de ECDSA P-256, memoria para 4 clientes y gesto de restablecimiento) se confirma en T02/T03 y H01; si una medición obliga a cambiar algo, se registra como decisión nueva.
+**Estado: aprobado por Walther el 27-11-2026 ([D12](../docs/equipo/DECISIONES.md)).** Responde las diez preguntas abiertas de T02 ([issue #5](https://github.com/wmrDev/agentic-iot-pet/issues/5) y [T02-casos.md](../docs/pruebas/T02-casos.md)). La implementación y sus pruebas se registran en T02. El costo de ECDSA P-256, la memoria para 4 clientes y el gesto de restablecimiento se confirman en T02/T03 y H01. Si una medición obliga a ajustar el contrato, se registra una decisión nueva.
 
 Extiende el [contrato v1](PROTOCOLO_INICIAL.md) sin cambiar lo ya fijado: HTTPS, JSON UTF-8, UUID canónicos en minúsculas, análisis estricto, representación de enteros, límites de tamaño, orden de validación, idempotencia y códigos de error. Solo se describe lo nuevo. Deriva de la sección 8 del [diseño](../docs/superpowers/specs/2026-11-17-diseno-software.md), de D05 y del paso 1 de T02 en el [plan](../docs/superpowers/plans/2026-11-17-desarrollo-integrado.md).
 
@@ -8,7 +8,7 @@ Extiende el [contrato v1](PROTOCOLO_INICIAL.md) sin cambiar lo ya fijado: HTTPS,
 
 1. **Modo de aprovisionamiento.** Se activa solo al arrancar la placa sosteniendo el TTP223 (paso 3 de T02). No existe orden remota, por red ni por USB, para entrar en él. Dura hasta 300 000 ms de reloj monotónico o hasta el siguiente reinicio.
 2. **Identidad.** La primera vez, la placa genera localmente su par de claves TLS, un certificado autofirmado y su `device_id`. La clave privada nunca sale de la placa.
-3. **Primera app (USB).** Solo si la placa no tiene clientes registrados: la primera vez o después de un restablecimiento físico (D05). El asistente de escritorio (`UsbProvisioner`) lee por USB la identidad, configura la red y pide una oferta. Muestra la oferta como QR para Android, o la usa directamente si la primera app es la de Windows.
+3. **Primera app (USB).** Solo si la placa no tiene clientes registrados (D05). El asistente de escritorio (`UsbProvisioner`) lee por USB la identidad, configura la red y pide una oferta. Muestra la oferta como QR para Android, o la usa directamente si la primera app es la de Windows.
 4. **Alta.** La app verifica la huella durante el handshake TLS, antes de enviar un solo byte de aplicación. Luego envía `POST /v1/pair` con el secreto. La placa reserva la oferta y espera un toque físico. La app repite la misma petición hasta recibir la credencial o un rechazo.
 5. **Clientes siguientes.** Un cliente ya emparejado pide una oferta con `POST /v1/pair/offers` y la muestra como QR. El cliente nuevo sigue el paso 4. Siempre se exige el toque. Es la única vía para agregar clientes mientras haya alguno registrado (D05).
 6. **Revocación y recuperación.** Con `POST /v1/clients/revoke`, un cliente se revoca a sí mismo sin toque; revocar a otro cliente exige el toque físico. El restablecimiento físico borra toda la confianza.
@@ -163,6 +163,7 @@ Plazo local del cliente (D15):
 ### Confirmación física
 
 - Ventana de 15 000 ms desde la reserva, con las reglas de confirmación de [ESTUDIO_Y_EVENTOS.md](ESTUDIO_Y_EVENTOS.md): solo cuenta una pulsación que empezó después de la reserva, se toma el instante en que se suelta y vale si `release_ms < reserved_at_ms + 15 000`.
+- El firmware usa el LED para señalar la espera y el umbral de toque breve del detector TTP223. Una pulsación que empezó con el emparejamiento pendiente pertenece a esa confirmación hasta la liberación. Si se suelta tarde o dura más que un toque breve, se ignora sin producir un gesto de estudio ni de voz (D14).
 - Comparte el único espacio de confirmación de la placa: mientras un alta espera toque, una orden que requiera toque recibe `CONFIRMATION_BUSY`, y al revés. Un toque confirma una sola cosa y, mientras hay confirmación pendiente, no inicia estudio ni voz.
 - Toque válido: de forma atómica la placa genera `client_id` y credencial, guarda el registro en NVS y marca la oferta `consumed`. Si la escritura en NVS falla, el alta termina en 500 `STORAGE_FAILED` sin registrar al cliente, y la oferta queda `consumed`.
 - Ventana vencida sin toque: el alta termina en 409 `CONFIRMATION_EXPIRED` y la oferta queda `consumed`. Una pulsación tardía no la completa.
@@ -217,12 +218,17 @@ Si un cliente se revoca a sí mismo y pierde la respuesta, la repetición recibe
 - Entrar de nuevo en modo de aprovisionamiento no borra clientes. Con clientes registrados permite `hello` y `wifi.set` (cambiar de red), pero `offer.create` se rechaza con `ALREADY_PAIRED`. Los clientes siguientes se agregan solo con una oferta de un cliente ya emparejado y el toque (D05).
 - Para quitar clientes se usa la revocación o el restablecimiento físico. Si se perdieron todos los clientes, el restablecimiento físico es la vía de recuperación: después, el USB vuelve a emparejar al primero.
 - El restablecimiento físico borra credenciales, red, clave TLS, certificado y `device_id`, y la placa vuelve a exigir aprovisionamiento USB. Las apps que guardaban la identidad anterior fallan en el handshake por huella distinta y deben emparejarse de nuevo. El gesto exacto se fija con las mediciones del TTP223 de H01; debe ser distinto del de arranque en aprovisionamiento y nunca puede pedirse por red ni por USB.
+- Si durante el arranque falta el registro de identidad TLS en NVS, el firmware vacía y guarda el registro de clientes `pet_clients` antes de guardar la identidad nueva. Registra la recuperación con una advertencia sin secretos. Si falla alguna escritura, el arranque de HTTPS se interrumpe. La red guardada se conserva, las apps deben volver a emparejarse con la huella nueva y la primera oferta sigue exigiendo entrar físicamente en modo de aprovisionamiento USB. Una identidad presente pero inválida impide iniciar HTTPS.
 
 ## Errores
 
 Un 401 en cualquier ruta, incluida `GET /v1/state`, responde con exactamente `{"version":1,"request_id":null,"status":"rejected","state":null,"code":"UNAUTHENTICATED"}`. No refleja el `request_id` ni añade campos propios de la ruta (`confirmation`, `pairing`, `offer`): es una excepción a la forma de respuesta de `POST /v1/pair` y `POST /v1/pair/offers`, para que el 401 no revele en qué paso falló la autenticación ni datos de la ruta. En `POST /v1/pair` el 401 se decide en el paso 5 del orden de validación, después del análisis estricto. El cuerpo es el mismo para credencial ausente, desconocida o revocada, para no revelar cuál fue (D15).
 
-Se reutilizan del contrato v1 `INVALID_MESSAGE` (400), `UNAUTHENTICATED` (401), `CLIENT_MISMATCH` (403), `STALE_BOOT` y `STALE_SEQUENCE` (409), `ID_CONFLICT` (409), `MESSAGE_TOO_LARGE` (413) y `UNSUPPORTED_MEDIA_TYPE` (415), y de T04 `CONFIRMATION_BUSY` (409). Los 415 y 413 se aplican también a `POST /v1/pair`, antes de analizar el cuerpo.
+En las rutas registradas, los fallos de transporte preceden a la autenticación (D15). Se devuelven 413 (`MESSAGE_TOO_LARGE`) por tamaño, 415 (`UNSUPPORTED_MEDIA_TYPE`) por tipo de contenido o UTF-8 inválido, 400 (`INVALID_MESSAGE`) por un formato de transporte no admitido y 408 (`INVALID_MESSAGE`) si no se puede completar la lectura, siempre que el socket permita responder. El cuerpo del 401 es uniforme cuando la petición llega a la comprobación de credenciales. En rutas o métodos desconocidos se comprueba la credencial sin leer el cuerpo.
+
+Riesgo aceptado en la revisión D10 del PR #66. La lectura del cuerpo, limitado a 1 024 bytes, precede a la autenticación. Un equipo de la red local puede ocupar la tarea HTTPS durante hasta 3 s por conexión con una lectura lenta.
+
+También se reutilizan del contrato v1 `CLIENT_MISMATCH` (403), `STALE_BOOT`, `STALE_SEQUENCE` e `ID_CONFLICT` (409), y de T04 `CONFIRMATION_BUSY` (409).
 
 Códigos nuevos:
 

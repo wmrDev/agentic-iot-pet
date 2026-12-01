@@ -9,9 +9,14 @@
 #include "esp_https_server.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "lwip/sockets.h"
 #include "mbedtls/platform_util.h"
+#include "net.h"
+#include "pairing.h"
 
-#define MAX_REQUEST_BODY 1024
+#define BODY_TIMEOUT_US 3000000
 #define BEARER_PREFIX "Bearer "
 #define REJECTION "{\"version\":1,\"request_id\":null,\"status\":\"rejected\",\"state\":null,\"code\":"
 
@@ -44,6 +49,59 @@ bool api_utf8_valid(const char *bytes, size_t len)
     return true;
 }
 
+static bool digit(char byte)
+{
+    return byte >= '0' && byte <= '9';
+}
+
+// The USB and pairing request schemas are flat and contain only strings and unsigned integers.
+bool api_flat_json(const char *body, size_t len)
+{
+    bool quoted = false;
+    bool object = false;
+    for (size_t i = 0; i < len; ++i) {
+        const unsigned char byte = body[i];
+        if (quoted) {
+            if (byte < 0x20) {
+                return false;
+            }
+            if (byte == '\\') {
+                if (++i == len || (body[i] == 'u' &&
+                    (len - i < 5 || memcmp(body + i + 1, "0000", 4) == 0))) {
+                    return false;
+                }
+                if (body[i] == 'u') {
+                    for (size_t j = 1; j <= 4; ++j) {
+                        if (!body[i + j] || !strchr("0123456789abcdefABCDEF", body[i + j])) {
+                            return false;
+                        }
+                    }
+                    i += 4;
+                }
+            } else if (byte == '"') {
+                quoted = false;
+            }
+        } else if (byte == '"') {
+            quoted = true;
+        } else if (byte == '{') {
+            if (object) {
+                return false;
+            }
+            object = true;
+        } else if (digit(byte)) {
+            if (byte == '0' && i + 1 < len && digit(body[i + 1])) {
+                return false;
+            }
+            while (i + 1 < len && digit(body[i + 1])) {
+                ++i;
+            }
+        } else if (!byte || !strchr(" \t\r\n}:,", byte)) {
+            return false;
+        }
+    }
+    return object && !quoted;
+}
+
 const char *api_state_reply(bool authenticated, const char *boot_id, int64_t uptime_ms,
                             char body[API_STATE_BODY_SIZE])
 {
@@ -58,89 +116,212 @@ const char *api_state_reply(bool authenticated, const char *boot_id, int64_t upt
     return "200 OK";
 }
 
-static bool bearer_authenticate(httpd_req_t *req)
+static bool is_post(api_route_t route)
 {
-    char value[sizeof(BEARER_PREFIX) + CREDENTIAL_LENGTH];
-    const size_t len = httpd_req_get_hdr_value_len(req, "Authorization");
-    const bool allowed =
-        len == sizeof(value) - 1 &&
-        httpd_req_get_hdr_value_str(req, "Authorization", value, sizeof(value)) == ESP_OK &&
-        strncasecmp(value, BEARER_PREFIX, sizeof(BEARER_PREFIX) - 1) == 0 &&
-        credentials_authenticate(value + sizeof(BEARER_PREFIX) - 1);
-    mbedtls_platform_zeroize(value, sizeof(value));
-    return allowed;
+    return route == API_PAIR || route == API_OFFERS || route == API_REVOKE;
 }
 
-static bool json_content_type(httpd_req_t *req)
+static int transport_status(api_route_t route, const char *media, size_t len)
 {
-    const size_t len = httpd_req_get_hdr_value_len(req, "Content-Type");
-    if (!len) {
-        return req->content_len == 0;
+    if ((media && strcasecmp(media, "application/json") != 0 &&
+         strcasecmp(media, "application/json; charset=utf-8") != 0) ||
+        (!media && (len || is_post(route)))) {
+        return 415;
     }
-    char media[64];
-    return httpd_req_get_hdr_value_str(req, "Content-Type", media, sizeof(media)) == ESP_OK &&
-           (strcasecmp(media, "application/json") == 0 ||
-            strcasecmp(media, "application/json; charset=utf-8") == 0);
+    return len > API_REQUEST_LIMIT ? 413 : 0;
 }
 
-static esp_err_t send_json(httpd_req_t *req, const char *status, const char *body)
+static int transport_error(api_route_t route, int status, char reply[API_REPLY_SIZE])
 {
-    httpd_resp_set_status(req, status);
+    const char *code = status == 415 ? "UNSUPPORTED_MEDIA_TYPE" :
+                       status == 413 ? "MESSAGE_TOO_LARGE" : "INVALID_MESSAGE";
+    const char *fields = route == API_PAIR ? "\"confirmation\":null,\"pairing\":null" :
+                         route == API_OFFERS ? "\"offer\":null" : "\"state\":null";
+    snprintf(reply, API_REPLY_SIZE,
+             "{\"version\":1,\"request_id\":null,\"status\":\"rejected\",%s,\"code\":\"%s\"}",
+             fields, code);
+    return status;
+}
+
+int api_process(api_route_t route, const device_identity_t *identity, const char *host,
+                const char *authorization, const char *media, const char *body, size_t len,
+                char reply[API_REPLY_SIZE])
+{
+    const char *bearer = authorization &&
+        strncasecmp(authorization, BEARER_PREFIX, sizeof(BEARER_PREFIX) - 1) == 0 ?
+        authorization + sizeof(BEARER_PREFIX) - 1 : NULL;
+    if (route == API_UNKNOWN || route == API_WRONG_METHOD) {
+        if (!credentials_authenticate(bearer)) {
+            api_state_reply(false, NULL, 0, reply);
+            return 401;
+        }
+        bool method = route == API_WRONG_METHOD;
+        snprintf(reply, API_REPLY_SIZE, REJECTION "\"%s\"}",
+                 method ? "METHOD_NOT_ALLOWED" : "NOT_FOUND");
+        return method ? 405 : 404;
+    }
+
+    int status = transport_status(route, media, len);
+    if (!status && !api_utf8_valid(body, len)) {
+        status = 415;
+    }
+    if (!status && ((route == API_PAIR && authorization) || (!is_post(route) && len))) {
+        status = 400;
+    }
+    if (status) {
+        return transport_error(route, status, reply);
+    }
+    if (route == API_STATE) {
+        bool authenticated = credentials_authenticate(bearer);
+        api_state_reply(authenticated, identity->boot_id, esp_timer_get_time() / 1000, reply);
+        return authenticated ? 200 : 401;
+    }
+    return pairing_process(route, identity, host, bearer, body, len, reply);
+}
+
+static const char *http_status(int status)
+{
+    switch (status) {
+    case 200: return "200 OK";
+    case 202: return "202 Accepted";
+    case 400: return "400 Bad Request";
+    case 401: return "401 Unauthorized";
+    case 403: return "403 Forbidden";
+    case 404: return "404 Not Found";
+    case 405: return "405 Method Not Allowed";
+    case 408: return "408 Request Timeout";
+    case 409: return "409 Conflict";
+    case 413: return "413 Payload Too Large";
+    case 415: return "415 Unsupported Media Type";
+    default: return "500 Internal Server Error";
+    }
+}
+
+static esp_err_t send_json(httpd_req_t *req, int status, const char *body, bool close)
+{
+    httpd_resp_set_status(req, http_status(status));
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    return httpd_resp_send(req, body, HTTPD_RESP_USE_STRLEN);
-}
-
-static esp_err_t transport_reject(httpd_req_t *req, const char *status, const char *body)
-{
-    httpd_resp_set_hdr(req, "Connection", "close");
-    send_json(req, status, body);
-    // Remaining request bytes must never be read as another request.
-    return ESP_FAIL;
-}
-
-static esp_err_t get_state(httpd_req_t *req)
-{
-    if (!json_content_type(req)) {
-        return transport_reject(req, "415 Unsupported Media Type",
-                                REJECTION "\"UNSUPPORTED_MEDIA_TYPE\"}");
-    }
-    if (req->content_len > MAX_REQUEST_BODY) {
-        return transport_reject(req, "413 Payload Too Large", REJECTION "\"MESSAGE_TOO_LARGE\"}");
-    }
-    if (req->content_len || httpd_req_get_hdr_value_len(req, "Transfer-Encoding")) {
-        char body[MAX_REQUEST_BODY];
-        const int64_t deadline = esp_timer_get_time() + 3000000;
-        size_t received = 0;
-        while (received < req->content_len && esp_timer_get_time() < deadline) {
-            const int n = httpd_req_recv(req, body + received, req->content_len - received);
-            if (n <= 0) {
-                break;
-            }
-            received += n;
-        }
-        const bool invalid_utf8 = received == req->content_len && !api_utf8_valid(body, received);
-        mbedtls_platform_zeroize(body, sizeof(body));
-        if (invalid_utf8) {
-            return transport_reject(req, "415 Unsupported Media Type",
-                                    REJECTION "\"UNSUPPORTED_MEDIA_TYPE\"}");
-        }
-        return transport_reject(req, "400 Bad Request", REJECTION "\"INVALID_MESSAGE\"}");
-    }
-
-    const device_identity_t *identity = req->user_ctx;
-    const bool authenticated = bearer_authenticate(req);
-    char body[API_STATE_BODY_SIZE];
-    const char *status = api_state_reply(authenticated, identity->boot_id,
-                                         esp_timer_get_time() / 1000, body);
-    if (!authenticated) {
+    if (status == 401) {
         httpd_resp_set_hdr(req, "WWW-Authenticate", "Bearer");
     }
-    return send_json(req, status, body);
+    if (close) {
+        httpd_resp_set_hdr(req, "Connection", "close");
+    }
+    esp_err_t err = httpd_resp_send(req, body, HTTPD_RESP_USE_STRLEN);
+    return close ? ESP_FAIL : err;
+}
+
+// The HTTP server has one handler task. The timer interrupts a receive even
+// inside a fragmented TLS record, where an idle socket timeout can restart.
+static const device_identity_t *s_identity;
+static esp_timer_handle_t s_body_timer;
+static SemaphoreHandle_t s_body_lock;
+static int s_body_fd = -1;
+static int64_t s_body_deadline;
+
+static void abort_body_read(void *arg)
+{
+    (void)arg;
+    xSemaphoreTake(s_body_lock, portMAX_DELAY);
+    if (s_body_fd >= 0 && esp_timer_get_time() >= s_body_deadline) {
+        shutdown(s_body_fd, SHUT_RD);
+    }
+    xSemaphoreGive(s_body_lock);
+}
+
+static bool read_body(httpd_req_t *req, char *body)
+{
+    if (!req->content_len) {
+        return true;
+    }
+    xSemaphoreTake(s_body_lock, portMAX_DELAY);
+    s_body_fd = httpd_req_to_sockfd(req);
+    s_body_deadline = esp_timer_get_time() + BODY_TIMEOUT_US;
+    esp_err_t armed = esp_timer_start_once(s_body_timer, BODY_TIMEOUT_US);
+    xSemaphoreGive(s_body_lock);
+    size_t received = 0;
+    while (armed == ESP_OK && received < req->content_len && esp_timer_get_time() < s_body_deadline) {
+        int n = httpd_req_recv(req, body + received, req->content_len - received);
+        if (n <= 0) {
+            break;
+        }
+        received += n;
+    }
+    xSemaphoreTake(s_body_lock, portMAX_DELAY);
+    bool complete = received == req->content_len && esp_timer_get_time() < s_body_deadline;
+    s_body_fd = -1;
+    esp_timer_stop(s_body_timer);
+    xSemaphoreGive(s_body_lock);
+    return complete;
+}
+
+static const char *header(httpd_req_t *req, const char *name, char *value, size_t capacity)
+{
+    esp_err_t err = httpd_req_get_hdr_value_str(req, name, value, capacity);
+    if (err == ESP_ERR_NOT_FOUND) {
+        return NULL;
+    }
+    return err == ESP_OK ? value : "";
+}
+
+static esp_err_t handle_route(httpd_req_t *req, api_route_t route)
+{
+    char auth[sizeof(BEARER_PREFIX) + CREDENTIAL_LENGTH] = "";
+    char media[64];
+    char body[API_REQUEST_LIMIT];
+    char reply[API_REPLY_SIZE];
+    const char *authorization = header(req, "Authorization", auth, sizeof(auth));
+    const char *content_type = header(req, "Content-Type", media, sizeof(media));
+    const device_identity_t *identity = s_identity;
+    bool close = route == API_UNKNOWN || route == API_WRONG_METHOD;
+    int status = close ? 0 : transport_status(route, content_type, req->content_len);
+    if (status) {
+        close = true;
+        transport_error(route, status, reply);
+    } else if (close) {
+        status = api_process(route, identity, NULL, authorization, NULL, NULL, 0, reply);
+    } else if (header(req, "Transfer-Encoding", body, 1)) {
+        close = true;
+        status = transport_error(route, 400, reply);
+    } else if (!read_body(req, body)) {
+        close = true;
+        status = transport_error(route, 408, reply);
+    } else {
+        char host[NET_HOST_SIZE];
+        bool has_host = route == API_OFFERS && net_host(host);
+        status = api_process(route, identity, has_host ? host : NULL, authorization, content_type,
+                             body, req->content_len, reply);
+    }
+    esp_err_t err = send_json(req, status, reply, close);
+    mbedtls_platform_zeroize(auth, sizeof(auth));
+    mbedtls_platform_zeroize(body, sizeof(body));
+    mbedtls_platform_zeroize(reply, sizeof(reply));
+    return err;
+}
+
+static esp_err_t handle_registered(httpd_req_t *req)
+{
+    return handle_route(req, (api_route_t)(uintptr_t)req->user_ctx);
+}
+
+static esp_err_t handle_unknown(httpd_req_t *req, httpd_err_code_t error)
+{
+    return handle_route(req, error == HTTPD_405_METHOD_NOT_ALLOWED ? API_WRONG_METHOD : API_UNKNOWN);
 }
 
 esp_err_t api_start(const device_identity_t *identity)
 {
+    s_body_lock = xSemaphoreCreateMutex();
+    if (!s_body_lock) {
+        return ESP_ERR_NO_MEM;
+    }
+    const esp_timer_create_args_t timer = {.callback = abort_body_read, .name = "https_body"};
+    esp_err_t err = esp_timer_create(&timer, &s_body_timer);
+    if (err != ESP_OK) {
+        vSemaphoreDelete(s_body_lock);
+        return err;
+    }
     // The IDF parser can include header values in its debug logging.
     esp_log_level_set("httpd_parse", ESP_LOG_WARN);
     httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
@@ -149,25 +330,42 @@ esp_err_t api_start(const device_identity_t *identity)
     config.servercert_len = identity->certificate_len;
     config.prvtkey_pem = identity->private_key;
     config.prvtkey_len = identity->private_key_len;
+    s_identity = identity;
     config.httpd.max_open_sockets = 3;
     config.httpd.lru_purge_enable = true;
     config.httpd.recv_wait_timeout = 3;
     config.httpd.send_wait_timeout = 3;
     httpd_handle_t server;
-    esp_err_t err = httpd_ssl_start(&server, &config);
-    if (err != ESP_OK) {
-        return err;
+    err = httpd_ssl_start(&server, &config);
+    if (err == ESP_OK) {
+        const httpd_uri_t routes[] = {
+            { .uri = "/v1/state", .method = HTTP_GET, .handler = handle_registered,
+              .user_ctx = (void *)API_STATE },
+            { .uri = "/v1/pair", .method = HTTP_POST, .handler = handle_registered,
+              .user_ctx = (void *)API_PAIR },
+            { .uri = "/v1/pair/offers", .method = HTTP_POST, .handler = handle_registered,
+              .user_ctx = (void *)API_OFFERS },
+            { .uri = "/v1/clients", .method = HTTP_GET, .handler = handle_registered,
+              .user_ctx = (void *)API_CLIENTS },
+            { .uri = "/v1/clients/revoke", .method = HTTP_POST, .handler = handle_registered,
+              .user_ctx = (void *)API_REVOKE },
+        };
+        for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]) && err == ESP_OK; ++i) {
+            err = httpd_register_uri_handler(server, &routes[i]);
+        }
+        if (err == ESP_OK) {
+            err = httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, handle_unknown);
+        }
+        if (err == ESP_OK) {
+            err = httpd_register_err_handler(server, HTTPD_405_METHOD_NOT_ALLOWED, handle_unknown);
+        }
+        if (err != ESP_OK) {
+            httpd_ssl_stop(server);
+        }
     }
-
-    const httpd_uri_t state = {
-        .uri = "/v1/state",
-        .method = HTTP_GET,
-        .handler = get_state,
-        .user_ctx = (void *)identity,
-    };
-    err = httpd_register_uri_handler(server, &state);
     if (err != ESP_OK) {
-        httpd_ssl_stop(server);
+        esp_timer_delete(s_body_timer);
+        vSemaphoreDelete(s_body_lock);
     }
     return err;
 }

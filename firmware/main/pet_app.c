@@ -9,6 +9,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "gestures.h"
+#include "pairing.h"
 #include "pet_state.h"
 #include "sdkconfig.h"
 #include "sensors.h"
@@ -96,13 +97,9 @@ static void handle_action(pet_action_t action, int64_t now)
         audio_play(SOUND_CONFIRM);
         break;
     case PET_ACTION_VOICE_REQUEST:
-        // The LED is the listening indicator. Capture itself happens in the
-        // app (T08); without a hub the request only shows on the board.
-        sensors_set_led(true);
         ESP_LOGI(TAG, "voice requested (no hub connected)");
         break;
     case PET_ACTION_VOICE_RELEASE:
-        sensors_set_led(false);
         ESP_LOGI(TAG, "voice released");
         break;
     case PET_ACTION_NONE:
@@ -201,14 +198,19 @@ static void pet_task(void *arg)
             }
         }
 
+        const bool pairing_pending = pairing_touch_pending();
         bool pressed = false;
         if (sensors_touch_pressed(&pressed)) {
+            pressed = pairing_filter_touch(&s_gestures, pressed, pairing_pending, now);
             const gesture_event_t gesture = gesture_update(&s_gestures, pressed, now);
             if (gesture.kind != GESTURE_NONE) {
                 telemetry_add_event(&s_telemetry, now, TELEMETRY_EVENT_TOUCH, gesture.kind);
-                handle_action(pet_on_gesture(&s_pet, gesture, LOCAL_EPOCH, now), now);
+                if (!pairing_pending || gesture.kind == GESTURE_HOLD_END) {
+                    handle_action(pet_on_gesture(&s_pet, gesture, LOCAL_EPOCH, now), now);
+                }
             }
         }
+        sensors_set_led(pairing_pending || s_pet.voice_requested);
 
         handle_action(pet_tick(&s_pet, now, gesture_waiting_tap_release_ms(&s_gestures)), now);
 
