@@ -12,7 +12,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,19 +35,25 @@ internal fun ConnectionScreen(presenter: ConnectionPresenter, offerScanner: Offe
     val state by presenter.state.collectAsState()
     val scope = rememberCoroutineScope()
     var confirmation by remember { mutableStateOf<Removal?>(null) }
-    LaunchedEffect(presenter) { presenter.connect() }
-
     Text("Conexión al dispositivo", style = MaterialTheme.typography.titleLarge)
     Text(
         state.status.label(),
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         textAlign = TextAlign.Center,
     )
-    if (state.busy) LinearProgressIndicator()
+    state.retry?.let { retry ->
+        val seconds = (presenter.remainingRetryMs(retry) + 999) / 1000
+        Text(if (state.busy) "Intento ${retry.attempt} en curso" else "Intento ${retry.attempt} · reintento en un máximo de $seconds s")
+    }
+    if (state.busy && state.status != ConnectionStatus.CONNECTED) LinearProgressIndicator()
 
     val device = state.device
     if (device != null) {
         DeviceScreen(state, presenter) { confirmation = it }
+    } else if (state.status == ConnectionStatus.UNCONFIRMED) {
+        Text("El alta pudo completarse en la placa. Si hay una credencial local, puedes volver a consultar el estado.")
+        OutlinedButton(onClick = { scope.launch { presenter.connect() } }) { Text("Reintentar ahora") }
+        TextButton(onClick = { confirmation = Removal.FORGET }) { Text("Olvidar en esta app") }
     } else {
         var payload by remember { mutableStateOf("") }
         fun submit(offer: String) {
@@ -105,10 +110,35 @@ private fun DeviceScreen(
 ) {
     val device = checkNotNull(state.device)
     val scope = rememberCoroutineScope()
-    Text("Dirección ${device.host}:${device.port}")
+    val currentAddress = state.address.orEmpty()
+    var address by remember(device.deviceId, currentAddress) { mutableStateOf(currentAddress) }
+    var invalidAddress by remember { mutableStateOf(false) }
+    Text("Dirección $currentAddress")
     Text("Cliente emparejado · ${device.clientId}")
     state.snapshot?.let { Text("Expresión actual · ${it.expression.wireName}") }
-    Button(enabled = !state.busy, onClick = { scope.launch { presenter.connect() } }) { Text("Actualizar estado") }
+    Button(enabled = !state.busy, onClick = { scope.launch { presenter.connect() } }) { Text("Reintentar ahora") }
+    OutlinedTextField(
+        value = address,
+        onValueChange = {
+            if (it.length <= 69) {
+                address = it
+                invalidAddress = false
+            }
+        },
+        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+        enabled = !state.busy,
+        singleLine = true,
+        label = { Text("Dirección manual (host:puerto)") },
+        isError = invalidAddress,
+        supportingText = if (invalidAddress) {
+            { Text("Usa una IPv4 o un nombre .local con puerto de 1 a 65535.") }
+        } else null,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+    )
+    OutlinedButton(
+        enabled = !state.busy && address.isNotBlank() && address != currentAddress,
+        onClick = { scope.launch { invalidAddress = !presenter.setManualAddress(address) } },
+    ) { Text("Verificar dirección") }
     OutlinedButton(enabled = !state.busy, onClick = { confirm(Removal.REVOKE) }) { Text("Revocar este cliente") }
     TextButton(enabled = !state.busy, onClick = { confirm(Removal.FORGET) }) { Text("Olvidar en esta app") }
 }
@@ -132,6 +162,7 @@ private fun ConnectionStatus.label(): String = when (this) {
     ConnectionStatus.ACCESS_DENIED -> "La placa rechazó el acceso. Vuelve a consultar el estado."
     ConnectionStatus.ACCESS_LOST -> "La placa rechazó el acceso dos veces. Se borró el emparejamiento local."
     ConnectionStatus.OFFLINE -> "Sin conexión. Comprueba la dirección y la red local."
+    ConnectionStatus.RECONNECTING -> "Reconectando…"
     ConnectionStatus.INVALID_RESPONSE -> "La placa devolvió una respuesta inválida."
     ConnectionStatus.UNCONFIRMED -> "La placa no confirmó el resultado. Comprueba el estado del dispositivo."
     ConnectionStatus.STORAGE_ERROR -> "No se pudo acceder al emparejamiento en el almacén seguro."

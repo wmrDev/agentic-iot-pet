@@ -18,5 +18,5 @@ fun createConnectionPresenter(store: SecretStore, platform: ClientPlatform): Con
         if (platform == ClientPlatform.ANDROID) "Android" else "Windows",
         {},
     )
-    return ConnectionPresenter(pairing, store) { createDeviceClient(it, store) }
+    return ConnectionPresenter(pairing, store) { device, address -> createDeviceClient(device, store, address) }
 }

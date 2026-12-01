@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import pet.auth.AndroidCredentialStore
 import pet.auth.LocalLogin
 import pet.protocol.ClientPlatform
@@ -17,7 +19,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val login = LocalAccess.get(applicationContext)
         val connection = LocalAccess.connection(applicationContext)
-        setContent { PetApp(login, connection) { enabled, onOffer -> ScanOffer(enabled, onOffer) } }
+        setContent {
+            PetApp(login, connection, monitorConnection = {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { connection.monitor() }
+            }) { enabled, onOffer -> ScanOffer(enabled, onOffer) }
+        }
     }
 }
 
