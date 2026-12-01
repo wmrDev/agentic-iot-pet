@@ -14,6 +14,7 @@
 #include "freertos/task.h"
 #include "net.h"
 #include "nvs_flash.h"
+#include "pairing.h"
 #include "pet_app.h"
 #include "provisioning.h"
 #include "sdkconfig.h"
@@ -134,8 +135,11 @@ void app_main(void)
     }
 
     // Comportamiento local de la mascota (T04) en su propia tarea.
+    const esp_err_t pairing_error = pairing_init(NULL);
     pet_app_start();
-    if (xTaskCreate(network_task, "pet_network", 8192, NULL, 4, NULL) != pdPASS) {
+    if (pairing_error != ESP_OK) {
+        ESP_LOGE(TAG, "Could not initialize pairing: %s", esp_err_to_name(pairing_error));
+    } else if (xTaskCreate(network_task, "pet_network", 8192, NULL, 4, NULL) != pdPASS) {
         ESP_LOGE(TAG, "Could not start network services");
     }
 

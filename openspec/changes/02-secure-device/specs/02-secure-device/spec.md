@@ -24,6 +24,11 @@ El sistema SHALL cumplir el siguiente criterio: Primera app autorizada con ident
 - **WHEN** falta evidencia o falla un criterio de aceptación
 - **THEN** el issue permanece pendiente y se registra la limitación sin afirmar éxito
 
+#### Scenario: Recuperación de identidad TLS ausente
+- **GIVEN** el registro de clientes existe y falta el registro de identidad TLS en NVS
+- **WHEN** el firmware recupera la identidad en el arranque
+- **THEN** guarda el registro de clientes vacío antes de guardar la identidad nueva y vuelve a exigir el modo físico de aprovisionamiento para emitir la primera oferta
+
 #### Scenario: Migración de una cuenta local existente
 - **GIVEN** un verificador local válido de T05 y ningún registro protegido
 - **WHEN** la app abre la cuenta
