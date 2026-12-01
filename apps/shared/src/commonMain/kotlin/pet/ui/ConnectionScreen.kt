@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -29,12 +30,14 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 typealias OfferScanner = @Composable (enabled: Boolean, onOffer: (String) -> Unit) -> Unit
+internal val LocalUsbProvisioning = staticCompositionLocalOf<(@Composable (ConnectionPresenter) -> Unit)?> { null }
 
 @Composable
 internal fun ConnectionScreen(presenter: ConnectionPresenter, offerScanner: OfferScanner?) {
     val state by presenter.state.collectAsState()
     val scope = rememberCoroutineScope()
     var confirmation by remember { mutableStateOf<Removal?>(null) }
+    var pairingBusy by remember { mutableStateOf(false) }
     Text("Conexión al dispositivo", style = MaterialTheme.typography.titleLarge)
     Text(
         state.status.label(),
@@ -46,6 +49,8 @@ internal fun ConnectionScreen(presenter: ConnectionPresenter, offerScanner: Offe
         Text(if (state.busy) "Intento ${retry.attempt} en curso" else "Intento ${retry.attempt} · reintento en un máximo de $seconds s")
     }
     if (state.busy && state.status != ConnectionStatus.CONNECTED) LinearProgressIndicator()
+    if (pairingBusy) Text("Ocupado, reintenta.", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    LocalUsbProvisioning.current?.invoke(presenter)
 
     val device = state.device
     if (device != null) {
@@ -58,7 +63,7 @@ internal fun ConnectionScreen(presenter: ConnectionPresenter, offerScanner: Offe
         var payload by remember { mutableStateOf("") }
         fun submit(offer: String) {
             payload = ""
-            scope.launch { presenter.pair(offer) }
+            scope.launch { pairingBusy = !presenter.pair(offer) }
         }
 
         offerScanner?.invoke(!state.busy, ::submit)
