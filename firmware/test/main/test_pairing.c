@@ -377,6 +377,7 @@ static void test_identity_recovers_from_missing_blob(void)
 }
 
 void run_identity_https_tests(void);
+void run_control_tests(void);
 
 static void run_pairing_tests(void *arg)
 {
@@ -394,6 +395,7 @@ static void run_pairing_tests(void *arg)
     RUN_TEST(test_uniform_401_and_pair_validation_order);
     RUN_TEST(test_identity_recovers_from_missing_blob);
     UNITY_END();
+    run_control_tests();
     vTaskDelete(NULL);
 }
 

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "authority.h"
 #include "cJSON.h"
 #include "credentials.h"
 #include "esp_random.h"
@@ -47,8 +48,13 @@ typedef struct {
     char request_id[PET_UUID_SIZE];
     uint8_t body_hash[32];
     const char *code;
-    uint32_t offer_serial;
-    int64_t applied_uptime;
+    union {
+        uint32_t offer_serial;
+        struct {
+            authority_snapshot_t state;
+            char owner[PET_UUID_SIZE];
+        } revocation;
+    };
 } cached_reply_t;
 
 typedef struct {
@@ -73,6 +79,7 @@ typedef struct {
 static SemaphoreHandle_t s_lock;
 static esp_timer_handle_t s_cleanup_timer;
 static uint32_t (*s_clock)(void);
+static bool s_clock_injected;
 static offer_t s_offer;
 static uint32_t s_serial;
 static char s_usb_request[PET_UUID_SIZE];
@@ -87,6 +94,11 @@ static int64_t s_physical_press_ms = -1;
 static uint32_t monotonic_ms(void)
 {
     return esp_timer_get_time() / 1000;
+}
+
+static int64_t authority_now_ms(void)
+{
+    return s_clock_injected ? s_clock() : esp_timer_get_time() / 1000;
 }
 
 static bool reached(uint32_t now, uint32_t deadline)
@@ -172,6 +184,8 @@ esp_err_t pairing_init(uint32_t (*clock_ms)(void))
         esp_timer_stop(s_cleanup_timer);
     }
     s_clock = clock_ms ? clock_ms : monotonic_ms;
+    s_clock_injected = clock_ms != NULL;
+    authority_reset();
     mbedtls_platform_zeroize(&s_offer, sizeof(s_offer));
     mbedtls_platform_zeroize(&s_pair, sizeof(s_pair));
     memset(&s_touch, 0, sizeof(s_touch));
@@ -288,12 +302,14 @@ const char *pairing_usb_offer(const device_identity_t *identity, const char *hos
     return code;
 }
 
-static const char *revoke_client(const char *target)
+static const char *revoke_client(const char *target, cached_reply_t *result)
 {
     esp_err_t err = credentials_revoke(target);
     if (err != ESP_OK) {
         return err == ESP_ERR_NOT_FOUND ? "UNKNOWN_CLIENT" : "STORAGE_FAILED";
     }
+    authority_revoke(target);
+    result->revocation.state = authority_snapshot(authority_now_ms(), result->revocation.owner);
     for (size_t i = 0; i < CLIENT_LIMIT; ++i) {
         if (strcmp(s_history[i].id, target) == 0) {
             memset(&s_history[i], 0, sizeof(s_history[i]));
@@ -352,8 +368,7 @@ void pairing_confirm_touch(uint32_t now_ms)
             }
             finish_pair(saved ? NULL : "STORAGE_FAILED", saved ? now_ms : s_clock());
         } else {
-            s_touch.revoke.code = revoke_client(s_touch.target);
-            s_touch.revoke.applied_uptime = esp_timer_get_time() / 1000;
+            s_touch.revoke.code = revoke_client(s_touch.target, &s_touch.revoke);
             cache(s_touch.requester, &s_touch.revoke);
         }
         s_touch = (touch_t){0};
@@ -542,7 +557,8 @@ static int managed_reply(api_route_t route, const device_identity_t *identity, c
     } else {
         strcpy(reply + used, ",\"state\":");
         used += strlen(",\"state\":");
-        api_state_reply(true, identity->boot_id, result->applied_uptime, reply + used);
+        authority_format_state(reply + used, API_REPLY_SIZE - used - 1, identity->boot_id,
+                               result->revocation.owner, result->revocation.state);
     }
     strcat(reply, "}");
     return 200;
@@ -606,8 +622,7 @@ static int managed_request(api_route_t route, const device_identity_t *identity,
             result.offer_serial = s_offer.serial;
         }
     } else if (strcmp(value, principal) == 0) {
-        result.code = revoke_client(value);
-        result.applied_uptime = esp_timer_get_time() / 1000;
+        result.code = revoke_client(value, &result);
         if (!result.code) {
             return managed_reply(route, identity, host, &result, now, reply);
         }
@@ -662,6 +677,8 @@ int pairing_process(api_route_t route, const device_identity_t *identity, const 
     int status;
     if (route != API_PAIR && !credentials_identify(bearer, principal)) {
         status = reject(route, NULL, 401, "UNAUTHENTICATED", reply);
+    } else if (api_authority_route(route)) {
+        status = authority_process(route, identity->boot_id, principal, authority_now_ms, body, len, reply);
     } else if (route == API_CLIENTS) {
         status = list_clients(principal, reply);
     } else {

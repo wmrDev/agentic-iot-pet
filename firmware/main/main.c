@@ -2,6 +2,7 @@
 #include <stdio.h>
 
 #include "api.h"
+#include "display.h"
 #include "driver/gpio.h"
 #include "esp_attr.h"
 #include "esp_chip_info.h"
@@ -136,6 +137,7 @@ void app_main(void)
 
     // Comportamiento local de la mascota (T04) en su propia tarea.
     const esp_err_t pairing_error = pairing_init(NULL);
+    oled_start();
     pet_app_start();
     if (pairing_error != ESP_OK) {
         ESP_LOGE(TAG, "Could not initialize pairing: %s", esp_err_to_name(pairing_error));

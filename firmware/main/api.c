@@ -1,10 +1,10 @@
 #include "api.h"
 
-#include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
+#include "authority.h"
 #include "credentials.h"
 #include "esp_https_server.h"
 #include "esp_log.h"
@@ -54,11 +54,12 @@ static bool digit(char byte)
     return byte >= '0' && byte <= '9';
 }
 
-// The USB and pairing request schemas are flat and contain only strings and unsigned integers.
-bool api_flat_json(const char *body, size_t len)
+// cJSON decodes numbers as doubles. Check the wire tokens before that loses their spelling.
+bool api_json_objects(const char *body, size_t len, unsigned max_depth)
 {
     bool quoted = false;
     bool object = false;
+    unsigned depth = 0;
     for (size_t i = 0; i < len; ++i) {
         const unsigned char byte = body[i];
         if (quoted) {
@@ -84,10 +85,15 @@ bool api_flat_json(const char *body, size_t len)
         } else if (byte == '"') {
             quoted = true;
         } else if (byte == '{') {
-            if (object) {
+            if ((object && !depth) || ++depth > max_depth) {
                 return false;
             }
             object = true;
+        } else if (byte == '}') {
+            if (!depth) {
+                return false;
+            }
+            --depth;
         } else if (digit(byte)) {
             if (byte == '0' && i + 1 < len && digit(body[i + 1])) {
                 return false;
@@ -95,11 +101,16 @@ bool api_flat_json(const char *body, size_t len)
             while (i + 1 < len && digit(body[i + 1])) {
                 ++i;
             }
-        } else if (!byte || !strchr(" \t\r\n}:,", byte)) {
+        } else if (!byte || !strchr(" \t\r\n:,", byte)) {
             return false;
         }
     }
-    return object && !quoted;
+    return object && !quoted && depth == 0;
+}
+
+bool api_flat_json(const char *body, size_t len)
+{
+    return api_json_objects(body, len, 1);
 }
 
 const char *api_state_reply(bool authenticated, const char *boot_id, int64_t uptime_ms,
@@ -109,23 +120,61 @@ const char *api_state_reply(bool authenticated, const char *boot_id, int64_t upt
         strcpy(body, REJECTION "\"UNAUTHENTICATED\"}");
         return "401 Unauthorized";
     }
-    snprintf(body, API_STATE_BODY_SIZE,
-             "{\"version\":1,\"boot_id\":\"%s\",\"expression\":\"idle\",\"owner_client_id\":null,"
-             "\"lease_epoch\":0,\"lease_remaining_ms\":0,\"uptime_ms\":%" PRIi64 "}",
-             boot_id, uptime_ms);
+    authority_format_state(body, API_STATE_BODY_SIZE, boot_id, NULL,
+                           (authority_snapshot_t){.uptime_ms = uptime_ms});
     return "200 OK";
 }
 
 static bool is_post(api_route_t route)
 {
-    return route == API_PAIR || route == API_OFFERS || route == API_REVOKE;
+    return route == API_PAIR || route == API_OFFERS || route == API_REVOKE ||
+           (api_authority_route(route) && route != API_STATE);
+}
+
+static const char *skip_whitespace(const char *value)
+{
+    return value + strspn(value, " \t");
+}
+
+static bool json_media_type(const char *value)
+{
+    const char json[] = "application/json";
+    const char charset[] = "charset";
+    value = skip_whitespace(value);
+    if (strncasecmp(value, json, sizeof(json) - 1) != 0) {
+        return false;
+    }
+    value = skip_whitespace(value + sizeof(json) - 1);
+    if (!*value) {
+        return true;
+    }
+    if (*value++ != ';') {
+        return false;
+    }
+    value = skip_whitespace(value);
+    if (strncasecmp(value, charset, sizeof(charset) - 1) != 0) {
+        return false;
+    }
+    value = skip_whitespace(value + sizeof(charset) - 1);
+    if (*value++ != '=') {
+        return false;
+    }
+    value = skip_whitespace(value);
+    const bool quoted = *value == '"';
+    if (quoted) {
+        ++value;
+    }
+    if (strncasecmp(value, "utf-8", 5) != 0) {
+        return false;
+    }
+    value += 5;
+    return (!quoted || *value++ == '"') && !*skip_whitespace(value);
 }
 
 static int transport_status(api_route_t route, const char *media, size_t len)
 {
-    if ((media && strcasecmp(media, "application/json") != 0 &&
-         strcasecmp(media, "application/json; charset=utf-8") != 0) ||
-        (!media && (len || is_post(route)))) {
+    const bool accepted = media ? json_media_type(media) : !len && !is_post(route);
+    if (!accepted) {
         return 415;
     }
     return len > API_REQUEST_LIMIT ? 413 : 0;
@@ -143,13 +192,18 @@ static int transport_error(api_route_t route, int status, char reply[API_REPLY_S
     return status;
 }
 
+static const char *bearer_token(const char *authorization)
+{
+    return authorization &&
+        strncasecmp(authorization, BEARER_PREFIX, sizeof(BEARER_PREFIX) - 1) == 0 ?
+        authorization + sizeof(BEARER_PREFIX) - 1 : NULL;
+}
+
 int api_process(api_route_t route, const device_identity_t *identity, const char *host,
                 const char *authorization, const char *media, const char *body, size_t len,
                 char reply[API_REPLY_SIZE])
 {
-    const char *bearer = authorization &&
-        strncasecmp(authorization, BEARER_PREFIX, sizeof(BEARER_PREFIX) - 1) == 0 ?
-        authorization + sizeof(BEARER_PREFIX) - 1 : NULL;
+    const char *bearer = bearer_token(authorization);
     if (route == API_UNKNOWN || route == API_WRONG_METHOD) {
         if (!credentials_authenticate(bearer)) {
             api_state_reply(false, NULL, 0, reply);
@@ -169,12 +223,11 @@ int api_process(api_route_t route, const device_identity_t *identity, const char
         status = 400;
     }
     if (status) {
+        if (api_authority_route(route) && !credentials_authenticate(bearer)) {
+            api_state_reply(false, NULL, 0, reply);
+            return 401;
+        }
         return transport_error(route, status, reply);
-    }
-    if (route == API_STATE) {
-        bool authenticated = credentials_authenticate(bearer);
-        api_state_reply(authenticated, identity->boot_id, esp_timer_get_time() / 1000, reply);
-        return authenticated ? 200 : 401;
     }
     return pairing_process(route, identity, host, bearer, body, len, reply);
 }
@@ -275,8 +328,14 @@ static esp_err_t handle_route(httpd_req_t *req, api_route_t route)
     const char *content_type = header(req, "Content-Type", media, sizeof(media));
     const device_identity_t *identity = s_identity;
     bool close = route == API_UNKNOWN || route == API_WRONG_METHOD;
-    int status = close ? 0 : transport_status(route, content_type, req->content_len);
-    if (status) {
+    const bool unauthorized = api_authority_route(route) &&
+                              !credentials_authenticate(bearer_token(authorization));
+    int status = close || unauthorized ? 0 : transport_status(route, content_type, req->content_len);
+    if (unauthorized) {
+        close = true;
+        status = 401;
+        api_state_reply(false, NULL, 0, reply);
+    } else if (status) {
         close = true;
         transport_error(route, status, reply);
     } else if (close) {
@@ -324,6 +383,26 @@ esp_err_t api_start(const device_identity_t *identity)
     }
     // The IDF parser can include header values in its debug logging.
     esp_log_level_set("httpd_parse", ESP_LOG_WARN);
+    static const httpd_uri_t routes[] = {
+        { .uri = "/v1/state", .method = HTTP_GET, .handler = handle_registered,
+          .user_ctx = (void *)API_STATE },
+        { .uri = "/v1/control/acquire", .method = HTTP_POST, .handler = handle_registered,
+          .user_ctx = (void *)API_ACQUIRE },
+        { .uri = "/v1/control/renew", .method = HTTP_POST, .handler = handle_registered,
+          .user_ctx = (void *)API_RENEW },
+        { .uri = "/v1/control/release", .method = HTTP_POST, .handler = handle_registered,
+          .user_ctx = (void *)API_RELEASE },
+        { .uri = "/v1/commands", .method = HTTP_POST, .handler = handle_registered,
+          .user_ctx = (void *)API_COMMANDS },
+        { .uri = "/v1/pair", .method = HTTP_POST, .handler = handle_registered,
+          .user_ctx = (void *)API_PAIR },
+        { .uri = "/v1/pair/offers", .method = HTTP_POST, .handler = handle_registered,
+          .user_ctx = (void *)API_OFFERS },
+        { .uri = "/v1/clients", .method = HTTP_GET, .handler = handle_registered,
+          .user_ctx = (void *)API_CLIENTS },
+        { .uri = "/v1/clients/revoke", .method = HTTP_POST, .handler = handle_registered,
+          .user_ctx = (void *)API_REVOKE },
+    };
     httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
     config.port_secure = PET_HTTPS_PORT;
     config.servercert = identity->certificate;
@@ -331,6 +410,7 @@ esp_err_t api_start(const device_identity_t *identity)
     config.prvtkey_pem = identity->private_key;
     config.prvtkey_len = identity->private_key_len;
     s_identity = identity;
+    config.httpd.max_uri_handlers = sizeof(routes) / sizeof(routes[0]);
     config.httpd.max_open_sockets = 3;
     config.httpd.lru_purge_enable = true;
     config.httpd.recv_wait_timeout = 3;
@@ -338,18 +418,6 @@ esp_err_t api_start(const device_identity_t *identity)
     httpd_handle_t server;
     err = httpd_ssl_start(&server, &config);
     if (err == ESP_OK) {
-        const httpd_uri_t routes[] = {
-            { .uri = "/v1/state", .method = HTTP_GET, .handler = handle_registered,
-              .user_ctx = (void *)API_STATE },
-            { .uri = "/v1/pair", .method = HTTP_POST, .handler = handle_registered,
-              .user_ctx = (void *)API_PAIR },
-            { .uri = "/v1/pair/offers", .method = HTTP_POST, .handler = handle_registered,
-              .user_ctx = (void *)API_OFFERS },
-            { .uri = "/v1/clients", .method = HTTP_GET, .handler = handle_registered,
-              .user_ctx = (void *)API_CLIENTS },
-            { .uri = "/v1/clients/revoke", .method = HTTP_POST, .handler = handle_registered,
-              .user_ctx = (void *)API_REVOKE },
-        };
         for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]) && err == ESP_OK; ++i) {
             err = httpd_register_uri_handler(server, &routes[i]);
         }
