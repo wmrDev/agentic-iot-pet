@@ -13,6 +13,7 @@ import pet.protocol.PROTOCOL_VERSION
 import pet.protocol.ProtocolException
 import pet.protocol.Reply
 import pet.protocol.Request
+import pet.protocol.RequestHeader
 import pet.protocol.canonicalUuid
 import pet.protocol.integer
 import pet.protocol.readStrictObject
@@ -29,6 +30,10 @@ private val commandRejections = transportRejections + setOf(
     ErrorCode.UNAUTHENTICATED, ErrorCode.CLIENT_MISMATCH, ErrorCode.NOT_OWNER,
     ErrorCode.STALE_BOOT, ErrorCode.STALE_EPOCH, ErrorCode.STALE_SEQUENCE,
     ErrorCode.BUSY, ErrorCode.ID_CONFLICT, ErrorCode.LEASE_EXPIRED,
+)
+private val revokeRejections = transportRejections + setOf(
+    ErrorCode.UNAUTHENTICATED, ErrorCode.CLIENT_MISMATCH, ErrorCode.STALE_BOOT,
+    ErrorCode.STALE_SEQUENCE, ErrorCode.ID_CONFLICT, ErrorCode.UNKNOWN_CLIENT, ErrorCode.STORAGE_FAILED,
 )
 
 internal fun DeviceResponse.state(): DeviceState = parse {
@@ -58,9 +63,24 @@ internal fun DeviceResponse.reply(request: Request): Reply = parse {
     Reply(request.header.requestId, state, null)
 }
 
-private fun JsonObject.rejected(httpStatus: Int, expectedId: String?): Reply {
+internal fun DeviceResponse.revocationReply(header: RequestHeader): Reply = parse {
+    val response = readStrictObject(body, replyFields, MAX_DEVICE_REPLY_BYTES)
+    if (status != 200) return@parse response.rejected(status, header.requestId, revokeRejections)
+    if (response.integer("version") != PROTOCOL_VERSION || response.string("status") != "applied" ||
+        response.string("request_id") != header.requestId || response["code"] != JsonNull
+    ) invalidResponse()
+    val state = (response["state"] as? JsonObject)?.deviceState() ?: invalidResponse()
+    if (state.bootId != header.bootId || state.ownerClientId == header.clientId) invalidResponse()
+    Reply(header.requestId, state, null)
+}
+
+private fun JsonObject.rejected(
+    httpStatus: Int,
+    expectedId: String?,
+    allowed: Set<ErrorCode> = commandRejections,
+): Reply {
     val codeName = string("code")
-    val code = commandRejections.firstOrNull { it.name == codeName && it.httpStatus == httpStatus }
+    val code = allowed.firstOrNull { it.name == codeName && it.httpStatus == httpStatus }
         ?: invalidResponse()
     val id = if (this["request_id"] == JsonNull) null else string("request_id")
     if (integer("version") != PROTOCOL_VERSION || string("status") != "rejected" || this["state"] != JsonNull ||

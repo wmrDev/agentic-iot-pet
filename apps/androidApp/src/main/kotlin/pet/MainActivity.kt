@@ -6,13 +6,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import pet.auth.AndroidCredentialStore
 import pet.auth.LocalLogin
+import pet.protocol.ClientPlatform
+import pet.security.AndroidSecretStore
+import pet.ui.ConnectionPresenter
 import pet.ui.PetApp
+import pet.ui.createConnectionPresenter
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val login = LocalAccess.get(applicationContext)
-        setContent { PetApp(login) }
+        val connection = LocalAccess.connection(applicationContext)
+        setContent { PetApp(login, connection) { enabled, onOffer -> ScanOffer(enabled, onOffer) } }
     }
 }
 
@@ -20,8 +25,13 @@ class MainActivity : ComponentActivity() {
 private object LocalAccess {
     @Volatile
     private var instance: LocalLogin? = null
+    private var presenter: ConnectionPresenter? = null
 
     fun get(context: Context): LocalLogin = instance ?: synchronized(this) {
         instance ?: LocalLogin.withMonotonicClock(AndroidCredentialStore(context)).also { instance = it }
     }
+
+    @Synchronized
+    fun connection(context: Context): ConnectionPresenter = presenter
+        ?: createConnectionPresenter(AndroidSecretStore(context), ClientPlatform.ANDROID).also { presenter = it }
 }

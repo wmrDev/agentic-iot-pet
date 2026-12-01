@@ -14,12 +14,12 @@ import javax.net.ssl.X509TrustManager
 
 internal class PinMismatchException : CertificateException("Server public key pin mismatch")
 
-internal class PinnedTls(fingerprint: String) {
-    private val expected = fingerprint.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+internal class PinnedTls(private val verifyDigest: (ByteArray) -> Boolean) {
+    constructor(fingerprint: String) : this(fixedPin(fingerprint))
 
     private fun matches(certificate: X509Certificate?): Boolean {
         val spki = certificate?.publicKey?.encoded ?: return false
-        return MessageDigest.isEqual(expected, MessageDigest.getInstance("SHA-256").digest(spki))
+        return verifyDigest(MessageDigest.getInstance("SHA-256").digest(spki))
     }
 
     private val trust = object : X509TrustManager {
@@ -45,6 +45,11 @@ internal class PinnedTls(fingerprint: String) {
             false
         }
     }
+}
+
+private fun fixedPin(fingerprint: String): (ByteArray) -> Boolean {
+    val expected = fingerprint.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    return { digest -> MessageDigest.isEqual(expected, digest) }
 }
 
 private class ModernTlsSockets(private val delegate: SSLSocketFactory) : SSLSocketFactory() {
