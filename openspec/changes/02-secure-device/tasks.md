@@ -28,6 +28,7 @@
   - Avance parcial del paso 5: casos de expulsión del caché, autenticación, cambio de época y reinicio por HTTPS en CI y tarea `:simulator:conformance` para el banco. [Procedimiento](../../../docs/pruebas/T03-conformidad.md) y [registro](../../../docs/pruebas/resultados/2026-11-30-sim-conformance.md). Pendiente ejecutar contra la placa.
   - Corrección D10 ([PR #67](https://github.com/wmrDev/agentic-iot-pet/pull/67)): ejemplos fijos de los rechazos, 401 uniforme también ante JSON inválido con credencial desconocida y caso de época anterior con ID y secuencia nuevos.
   - C3-A [#6](https://github.com/wmrDev/agentic-iot-pet/issues/6): autoridad v1 y órdenes de expresión en el firmware HTTPS, con cola para la SH1106. El registro incluye Unity en QEMU y el procedimiento pendiente de conformidad y verificación visual en placa. [Evidencia y procedimiento de banco](../../../docs/pruebas/resultados/2026-11-30-fw-ordenes.md).
+  - Revisión D10 ([PR #70](https://github.com/wmrDev/agentic-iot-pet/pull/70)): eco del UUID válido en rechazos, cobertura del 401 uniforme en renovación y liberación y procedimiento de medición de pila OLED. [Evidencia de la revisión](../../../docs/pruebas/resultados/2026-11-30-fw-ordenes.md#revisión-d10-del-pr-70).
 - [ ] 3.3 Verificar: Android y Windows solicitan expresión y ven el estado confirmado; repetir en placa real, sin presentar simulación como hardware.
 - [ ] 3.4 Adjuntar evidencia y revisión cruzada antes de cerrar.
 
