@@ -1,6 +1,6 @@
 # Contrato de emparejamiento — versión 1
 
-**Estado: aprobado por Walther el 27-11-2026 ([D12](../docs/equipo/DECISIONES.md)).** Responde las diez preguntas abiertas de T02 ([issue #5](https://github.com/wmrDev/agentic-iot-pet/issues/5) y [T02-casos.md](../docs/pruebas/T02-casos.md)). Ninguna ruta, trama USB ni almacenamiento descrito aquí existe todavía en la placa, el simulador ni las apps. Lo que depende de mediciones (costo de ECDSA P-256, memoria para 4 clientes y gesto de restablecimiento) se confirma en T02/T03 y H01; si una medición obliga a cambiar algo, se registra como decisión nueva.
+**Estado: aprobado por Walther el 27-11-2026 ([D12](../docs/equipo/DECISIONES.md)).** Responde las diez preguntas abiertas de T02 ([issue #5](https://github.com/wmrDev/agentic-iot-pet/issues/5) y [T02-casos.md](../docs/pruebas/T02-casos.md)). La implementación y sus pruebas se registran en T02. El costo de ECDSA P-256, la memoria para 4 clientes y el gesto de restablecimiento se confirman en T02/T03 y H01. Si una medición obliga a ajustar el contrato, se registra una decisión nueva.
 
 Extiende el [contrato v1](PROTOCOLO_INICIAL.md) sin cambiar lo ya fijado: HTTPS, JSON UTF-8, UUID canónicos en minúsculas, análisis estricto, representación de enteros, límites de tamaño, orden de validación, idempotencia y códigos de error. Solo se describe lo nuevo. Deriva de la sección 8 del [diseño](../docs/superpowers/specs/2026-11-17-diseno-software.md), de D05 y del paso 1 de T02 en el [plan](../docs/superpowers/plans/2026-11-17-desarrollo-integrado.md).
 
@@ -163,6 +163,7 @@ Plazo local del cliente (D15):
 ### Confirmación física
 
 - Ventana de 15 000 ms desde la reserva, con las reglas de confirmación de [ESTUDIO_Y_EVENTOS.md](ESTUDIO_Y_EVENTOS.md): solo cuenta una pulsación que empezó después de la reserva, se toma el instante en que se suelta y vale si `release_ms < reserved_at_ms + 15 000`.
+- El firmware usa el LED para señalar la espera y el umbral de toque breve del detector TTP223. Una pulsación que empezó con el emparejamiento pendiente pertenece a esa confirmación hasta la liberación. Si se suelta tarde o dura más que un toque breve, se ignora sin producir un gesto de estudio ni de voz (D14).
 - Comparte el único espacio de confirmación de la placa: mientras un alta espera toque, una orden que requiera toque recibe `CONFIRMATION_BUSY`, y al revés. Un toque confirma una sola cosa y, mientras hay confirmación pendiente, no inicia estudio ni voz.
 - Toque válido: de forma atómica la placa genera `client_id` y credencial, guarda el registro en NVS y marca la oferta `consumed`. Si la escritura en NVS falla, el alta termina en 500 `STORAGE_FAILED` sin registrar al cliente, y la oferta queda `consumed`.
 - Ventana vencida sin toque: el alta termina en 409 `CONFIRMATION_EXPIRED` y la oferta queda `consumed`. Una pulsación tardía no la completa.
