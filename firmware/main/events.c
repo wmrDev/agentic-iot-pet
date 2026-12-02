@@ -98,6 +98,8 @@ bool events_format(const char *boot_id, const event_page_t *page, char reply[EVE
         [TELEMETRY_EVENT_SOUND_REACTION] = "sound_reaction",
         [TELEMETRY_EVENT_STUDY_CHANGED] = "study_changed",
         [TELEMETRY_EVENT_CONFIRMATION] = "confirmation",
+        [TELEMETRY_EVENT_CONFIG_CHANGED] = "config_changed",
+        [TELEMETRY_EVENT_ALERT_CHANGED] = "alert_changed",
     };
     static const char prefix[] = "{\"version\":1,\"events\":[";
     memcpy(reply, prefix, sizeof(prefix));

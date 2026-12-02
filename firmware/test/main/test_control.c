@@ -1,11 +1,20 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "api.h"
+#include "audio.h"
 #include "credentials.h"
 #include "display.h"
+#include "events.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "nvs_flash.h"
 #include "pairing.h"
+#include "pet_app.h"
+#include "sensors.h"
+#include "settings.h"
+#include "study_session.h"
 #include "unity.h"
 
 #define CLIENT_A "11111111-1111-4111-8111-111111111111"
@@ -24,6 +33,16 @@ static char auth_a[7 + CREDENTIAL_LENGTH + 1];
 static char auth_b[sizeof(auth_a)];
 static char reply[API_REPLY_SIZE];
 static char body[API_REQUEST_LIMIT + 1];
+
+// Control tests drive the real pet logic without GPIO or I2S.
+bool audio_init(void) { return false; }
+void audio_set_output(uint8_t volume, bool muted) { (void)volume; (void)muted; }
+bool audio_play(sound_id_t sound) { (void)sound; return false; }
+bool audio_take_event(audio_event_t *event) { (void)event; return false; }
+sensors_available_t sensors_init(void) { return (sensors_available_t){0}; }
+bool sensors_touch_pressed(bool *pressed) { (void)pressed; return false; }
+void sensors_set_led(bool on) { (void)on; }
+bool sensors_take_sound_level(float *level) { (void)level; return false; }
 
 static uint32_t clock_ms(void)
 {
@@ -45,6 +64,7 @@ static void setup(void)
     TEST_ASSERT_EQUAL(ESP_OK, nvs_flash_init_partition(PET_SECURE_NVS));
     now = 0;
     TEST_ASSERT_EQUAL(ESP_OK, pairing_init(clock_ms));
+    TEST_ASSERT_EQUAL(ESP_OK, pet_app_init());
     register_client(CLIENT_A, 'A', auth_a);
     register_client(CLIENT_B, 'B', auth_b);
 }
@@ -307,6 +327,210 @@ static void test_touch_revocation_replays_the_applied_state(void)
     TEST_ASSERT_EQUAL_STRING(applied, reply);
 }
 
+static void study_command(unsigned id, const char *action, const char *params)
+{
+    char fields[330];
+    snprintf(fields, sizeof(fields), EPOCH_1 ",\"action\":\"%s\",\"params\":%s", action, params);
+    request(id, id, CLIENT_A, BOOT, fields);
+}
+
+static void test_study_commands_and_event_replay(void)
+{
+    setup();
+    // Heap, not .bss: keeps the test app within DRAM. Stays attached after the test.
+    static telemetry_t *telemetry;
+    if (telemetry == NULL) {
+        telemetry = malloc(sizeof(*telemetry));
+        TEST_ASSERT_NOT_NULL(telemetry);
+    }
+    telemetry_init(telemetry);
+    events_attach(telemetry);
+    acquire();
+    study_command(2, "study.pause", "{}");
+    expect(API_COMMANDS, auth_a, 409, "WRONG_PHASE");
+    study_command(3, "study.start", "{\"duration_ms\":60000}");
+    expect(API_COMMANDS, auth_a, 200, "\"phase\":\"running\"");
+    now = 1500;
+    expect(API_COMMANDS, auth_a, 200, "\"elapsed_ms\":0");
+    state("\"elapsed_ms\":1500");
+    study_command(4, "study.pause", "{}");
+    expect(API_COMMANDS, auth_a, 200, "\"phase\":\"paused\"");
+    now = 2100;
+    state("\"elapsed_ms\":1500");
+    study_command(5, "study.resume", "{}");
+    expect(API_COMMANDS, auth_a, 200, "\"phase\":\"running\"");
+    now = 2500;
+    study_command(6, "study.finish", "{}");
+    expect(API_COMMANDS, auth_a, 200, "\"elapsed_ms\":1900");
+    expect(API_COMMANDS, auth_a, 200, "\"phase\":\"finished\"");
+
+    event_page_t page;
+    TEST_ASSERT_EQUAL(200, events_read(BOOT, NULL, &page));
+    TEST_ASSERT_EQUAL_UINT32(4, page.count);
+    TEST_ASSERT_EQUAL(TELEMETRY_EVENT_STUDY_CHANGED, page.events[3].kind);
+    TEST_ASSERT_EQUAL(STUDY_FINISHED, page.events[3].value);
+}
+
+static void test_settings_validate_atomically_before_effects(void)
+{
+    setup();
+    acquire();
+    const char *invalid[] = {
+        "{}", "{\"sound_threshold\":0}", "{\"sound_hysteresis\":0.5,\"volume_pct\":99}",
+        "{\"sound_threshold\":1e999}", "{\"volume_pct\":100.0}", "{\"volume_pct\":-0}",
+        "{\"muted\":1}", "{\"muted\":false,\"mut\\u0065d\":true}", "{\"extra\":false}",
+        "{\"sound_threshold\":0.}", "{\"sound_threshold\":.5}", "{\"sound_threshold\":+0.5}",
+    };
+    for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+        study_command(2, "config.set", invalid[i]);
+        expect(API_COMMANDS, auth_a, 400, "INVALID_MESSAGE");
+    }
+    study_command(2, "config.set", "{\"study_default_ms\":60000,\"volume_pct\":25,\"muted\":true}");
+    expect(API_COMMANDS, auth_a, 200, "\"sound_threshold\":0.5");
+    pet_settings_t stored;
+    bool defaults;
+    TEST_ASSERT_EQUAL(ESP_OK, settings_load(&stored, &defaults));
+    TEST_ASSERT_FALSE(defaults);
+    TEST_ASSERT_EQUAL_UINT32(60000, stored.study_default_ms);
+    TEST_ASSERT_EQUAL(25, stored.volume_pct);
+    TEST_ASSERT_TRUE(stored.muted);
+}
+
+static void test_confirmation_expiry_and_release_keep_original_settings(void)
+{
+    setup();
+    acquire();
+    study_command(2, "config.set", "{\"sound_threshold\":0.7,\"volume_pct\":99}");
+    expect(API_COMMANDS, auth_a, 202, "\"status\":\"pending_confirmation\"");
+    TEST_ASSERT_NOT_NULL(strstr(reply, "\"request_id\":\"" REQUEST "0002\""));
+    TEST_ASSERT_NOT_NULL(strstr(reply, "\"expires_in_ms\":15000"));
+    TEST_ASSERT_NOT_NULL(strstr(reply, "\"sound_threshold\":0.5"));
+    study_command(3, "alert.set", "{\"mode\":\"manual\"}");
+    expect(API_COMMANDS, auth_a, 409, "CONFIRMATION_BUSY");
+    now = 6000;
+    state("\"state\":\"cancelled\"");
+    study_command(2, "config.set", "{\"sound_threshold\":0.7,\"volume_pct\":99}");
+    expect(API_COMMANDS, auth_a, 409, "LEASE_EXPIRED");
+    request(4, 4, CLIENT_A, BOOT, "");
+    expect(API_ACQUIRE, auth_a, 200, "\"lease_epoch\":2");
+    study_command(2, "config.set", "{\"sound_threshold\":0.7,\"volume_pct\":99}");
+    expect(API_COMMANDS, auth_a, 409, "STALE_EPOCH");
+
+    request(5, 5, CLIENT_A, BOOT,
+            ",\"lease_epoch\":2,\"action\":\"alert.set\",\"params\":{\"mode\":\"manual\"}");
+    expect(API_COMMANDS, auth_a, 202, "\"state\":\"pending\"");
+    now = 6100;
+    request(6, 6, CLIENT_A, BOOT, ",\"lease_epoch\":2");
+    expect(API_RELEASE, auth_a, 200, "\"state\":\"cancelled\"");
+    state("\"alert_mode\":\"auto\"");
+    now = 6550;
+    pet_app_lock();
+    pet_app_gesture((gesture_event_t){.kind = GESTURE_TAP, .press_start_ms = 6050,
+                   .release_ms = 6200}, now);
+    pet_app_unlock();
+    state("\"phase\":\"idle\"");
+}
+
+static void test_protected_config_persists_together_after_touch(void)
+{
+    setup();
+    acquire();
+    now = 100;
+    study_command(2, "config.set", "{\"sound_threshold\":0.75,\"volume_pct\":99}");
+    expect(API_COMMANDS, auth_a, 202, "\"sound_threshold\":0.5");
+    study_command(3, "config.set", "{\"volume_pct\":10}");
+    expect(API_COMMANDS, auth_a, 409, "CONFIRMATION_BUSY");
+    now = 600;
+    pet_app_lock();
+    pet_app_gesture((gesture_event_t){.kind = GESTURE_TAP, .press_start_ms = 200,
+                   .release_ms = 250}, now);
+    pet_app_unlock();
+    body[0] = 0;
+    for (unsigned i = 0; i < 20; ++i) {
+        TEST_ASSERT_EQUAL(200, send(API_STATE, auth_a, JSON, 0));
+        if (strstr(reply, "\"state\":\"applied\"")) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    state("\"state\":\"applied\"");
+    state("\"sound_threshold\":0.75");
+    pet_settings_t stored;
+    bool defaults;
+    TEST_ASSERT_EQUAL(ESP_OK, settings_load(&stored, &defaults));
+    TEST_ASSERT_FALSE(defaults);
+    TEST_ASSERT_EQUAL_FLOAT(0.75f, stored.sound_threshold);
+    TEST_ASSERT_EQUAL(99, stored.volume_pct);
+}
+
+static void test_touch_applies_only_pending_operation_and_shares_pairing_slot(void)
+{
+    setup();
+    acquire();
+    now = 100;
+    study_command(2, "alert.set", "{\"mode\":\"manual\"}");
+    expect(API_COMMANDS, auth_a, 202, "\"alert_mode\":\"auto\"");
+    request(10, 1, CLIENT_B, BOOT, ",\"target_client_id\":\"" CLIENT_A "\"");
+    expect(API_REVOKE, auth_b, 409, "CONFIRMATION_BUSY");
+
+    now = 600;
+    pet_app_lock();
+    pet_app_gesture((gesture_event_t){.kind = GESTURE_TAP, .press_start_ms = 90,
+                   .release_ms = 200}, now);
+    pet_app_unlock();
+    state("\"state\":\"pending\"");
+    pet_app_lock();
+    pet_app_gesture((gesture_event_t){.kind = GESTURE_TAP, .press_start_ms = 200,
+                   .release_ms = 250}, now);
+    pet_app_unlock();
+    state("\"state\":\"applied\"");
+    state("\"alert_mode\":\"manual\"");
+    state("\"phase\":\"idle\"");
+    study_command(2, "alert.set", "{\"mode\":\"manual\"}");
+    expect(API_COMMANDS, auth_a, 202, "\"alert_mode\":\"auto\"");
+
+    request(11, 2, CLIENT_B, BOOT, ",\"target_client_id\":\"" CLIENT_A "\"");
+    expect(API_REVOKE, auth_b, 202, "pending_confirmation");
+    study_command(3, "alert.set", "{\"mode\":\"auto\"}");
+    expect(API_COMMANDS, auth_a, 409, "CONFIRMATION_BUSY");
+}
+
+static void sample_touch(bool pressed, uint32_t at)
+{
+    now = at;
+    pet_app_lock();
+    pet_app_touch(pressed, false, now);
+    pet_app_unlock();
+}
+
+static void test_late_tap_stays_with_its_cancelled_confirmation(void)
+{
+    setup();
+    acquire();
+    now = 10;
+    study_command(2, "alert.set", "{\"mode\":\"manual\"}");
+    expect(API_COMMANDS, auth_a, 202, "\"state\":\"pending\"");
+
+    sample_touch(true, 40);
+    now = 50;
+    request(3, 3, CLIENT_A, BOOT, EPOCH_1);
+    expect(API_RELEASE, auth_a, 200, "\"state\":\"cancelled\"");
+    sample_touch(false, 70);
+
+    now = 80;
+    request(4, 4, CLIENT_A, BOOT, "");
+    expect(API_ACQUIRE, auth_a, 200, "\"lease_epoch\":2");
+    now = 90;
+    request(5, 5, CLIENT_A, BOOT,
+            ",\"lease_epoch\":2,\"action\":\"alert.set\",\"params\":{\"mode\":\"manual\"}");
+    expect(API_COMMANDS, auth_a, 202, "\"state\":\"pending\"");
+    now = 100;
+    request(6, 6, CLIENT_A, BOOT, ",\"lease_epoch\":2");
+    expect(API_RELEASE, auth_a, 200, "\"state\":\"cancelled\"");
+    sample_touch(false, 430);
+    state("\"phase\":\"idle\"");
+}
+
 void run_control_tests(void)
 {
     UNITY_BEGIN();
@@ -318,5 +542,11 @@ void run_control_tests(void)
     RUN_TEST(test_revocation_releases_owner_and_forgets_history);
     RUN_TEST(test_touch_revocation_replays_the_applied_state);
     RUN_TEST(test_display_queue_delivers_latest_expression_to_consumer);
+    RUN_TEST(test_study_commands_and_event_replay);
+    RUN_TEST(test_settings_validate_atomically_before_effects);
+    RUN_TEST(test_confirmation_expiry_and_release_keep_original_settings);
+    RUN_TEST(test_protected_config_persists_together_after_touch);
+    RUN_TEST(test_touch_applies_only_pending_operation_and_shares_pairing_slot);
+    RUN_TEST(test_late_tap_stays_with_its_cancelled_confirmation);
     UNITY_END();
 }

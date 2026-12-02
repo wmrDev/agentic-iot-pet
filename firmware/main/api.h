@@ -3,7 +3,7 @@
 #include "identity.h"
 
 #define PET_HTTPS_PORT 443
-#define API_STATE_BODY_SIZE 256
+#define API_STATE_BODY_SIZE 640
 
 esp_err_t api_start(const device_identity_t *identity);
 bool api_flat_json(const char *bytes, size_t len);
@@ -13,7 +13,7 @@ const char *api_state_reply(bool authenticated, const char *boot_id, int64_t upt
                             char body[API_STATE_BODY_SIZE]);
 
 #define API_REQUEST_LIMIT 1024
-#define API_REPLY_SIZE 640
+#define API_REPLY_SIZE 1024
 
 typedef enum {
     API_UNKNOWN,

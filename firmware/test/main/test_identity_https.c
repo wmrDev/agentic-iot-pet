@@ -85,7 +85,7 @@ static void test_usb_enforces_the_full_line_limit(void)
 
 static void test_state_rejects_without_revealing_private_fields(void)
 {
-    char body[256];
+    char body[API_STATE_BODY_SIZE];
     TEST_ASSERT_EQUAL_STRING("401 Unauthorized", api_state_reply(false, REQUEST_ID, 123, body));
     TEST_ASSERT_EQUAL_STRING(
         "{\"version\":1,\"request_id\":null,\"status\":\"rejected\",\"state\":null,"
@@ -94,11 +94,13 @@ static void test_state_rejects_without_revealing_private_fields(void)
 
 static void test_state_includes_current_boot_and_uptime(void)
 {
-    char body[256];
+    char body[API_STATE_BODY_SIZE];
     TEST_ASSERT_EQUAL_STRING("200 OK", api_state_reply(true, REQUEST_ID, 123, body));
     TEST_ASSERT_EQUAL_STRING(
         "{\"version\":1,\"boot_id\":\"" REQUEST_ID "\",\"expression\":\"idle\","
-        "\"owner_client_id\":null,\"lease_epoch\":0,\"lease_remaining_ms\":0,\"uptime_ms\":123}",
+        "\"owner_client_id\":null,\"lease_epoch\":0,\"lease_remaining_ms\":0,\"uptime_ms\":123,"
+        "\"study\":{\"session_id\":0,\"phase\":\"idle\",\"elapsed_ms\":0,\"target_ms\":0},"
+        "\"alert_mode\":\"auto\",\"sound_threshold\":0.5,\"sound_level\":0,\"confirmation\":null}",
         body);
 }
 

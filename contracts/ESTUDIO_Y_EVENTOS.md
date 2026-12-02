@@ -1,76 +1,69 @@
-# Contrato de estudio, configuración y eventos — propuesta
+# Contrato de estudio, configuración y eventos
 
-**Estado: borrador para revisión.** Lo propone T04 (#8) para que T03 (#6), T05 (#9) y las apps lo revisen antes de implementarlo. Ninguna de estas rutas existe todavía en la placa ni en el simulador. La lógica local que respaldaría cada operación sí existe en `firmware/main/` (ver la última sección).
+T04 (#8) amplía la API de T03 (#6) con órdenes de estudio, configuración y aviso. Usa HTTPS, autenticación, permiso, época, secuencia, idempotencia y los límites de [v1](PROTOCOLO_INICIAL.md). D14 y D17–D20 fijan la interacción del toque, la correlación y la caducidad.
 
-Extiende el [contrato v1](PROTOCOLO_INICIAL.md) sin cambiar lo ya acordado: mismo transporte HTTPS, autenticación, campos comunes, idempotencia, límites de tamaño y códigos de error. Solo se describe lo nuevo.
+## Órdenes en `POST /v1/commands`
 
-## Órdenes nuevas en `POST /v1/commands`
+Los campos comunes son `version`, `request_id`, `client_id`, `boot_id`, `lease_epoch`, `sequence`, `action` y params. Todas las órdenes requieren un permiso de control vigente.
 
-Mismos campos comunes que `expression.set`: `version`, `request_id`, `client_id`, `boot_id`, `lease_epoch`, `sequence`, `action` y `params`. Exigen permiso de control vigente.
-
-| `action` | `params` | ¿Toque físico? | Efecto |
+| Acción | Parámetros | Toque físico | Efecto |
 |---|---|---|---|
-| `study.start` | `duration_ms`: entero de 60 000 a 7 200 000 | No | Inicia una sesión si no hay otra en curso o en pausa |
-| `study.pause` | `{}` | No | Pausa la sesión en curso |
-| `study.resume` | `{}` | No | Reanuda la sesión en pausa |
-| `study.finish` | `{}` | No | Cierra la sesión en curso o en pausa |
-| `config.set` | Al menos uno de: `sound_threshold` (número en `(0, 1]`), `sound_hysteresis` (número `>= 0`), `study_default_ms` (60 000–7 200 000), `volume_pct` (entero 0–100), `muted` (booleano) | Sí, si incluye `sound_threshold` o `sound_hysteresis` | Aplica todos los campos o ninguno |
-| `alert.set` | `mode`: `"manual"` o `"auto"` | Sí | Activa el aviso manual o vuelve al modo automático |
+| `study.start` | `duration_ms`, entero de 60 000 a 7 200 000 | No | Inicia una sesión si no hay otra en curso o en pausa |
+| `study.pause` | Objeto vacío | No | Pausa la sesión en curso |
+| `study.resume` | Objeto vacío | No | Reanuda la sesión en pausa |
+| `study.finish` | Objeto vacío | No | Cierra la sesión en curso o en pausa |
+| `config.set` | Al menos uno de `sound_threshold`, `sound_hysteresis`, `study_default_ms`, `volume_pct` o `muted` | Sí, si incluye umbral o histéresis | Persiste y aplica la configuración completa |
+| `alert.set` | mode, `manual` o `auto` | Sí | Cambia el modo de aviso hasta otro cambio o reinicio |
 
-La columna del toque sigue la tabla de la v3 adoptada en el diseño: sesiones no requieren toque; umbral y avisos sí. Si `config.set` mezcla campos con y sin toque, la orden completa espera el toque.
+En `config.set`, `sound_threshold` es un número en (0, 1], `sound_hysteresis` es un número sin signo negativo y menor que el umbral, `study_default_ms` es un entero de 60 000 a 7 200 000, `volume_pct` es un entero de 0 a 100 y `muted` es un booleano. Todos los números deben ser finitos. Los campos enteros usan la representación decimal de v1. Solo umbral e histéresis admiten fracción o exponente.
 
-**Validación de `config.set`:** se valida la configuración resultante completa, no cada campo por separado. Se rechaza con `INVALID_MESSAGE` si `sound_threshold - sound_hysteresis <= 0`, si algún número no es finito o si `params` está vacío. Un rechazo no cambia nada de lo guardado.
+Se valida la configuración resultante completa, incluidos los campos conservados y la representación en la placa. Si el resultado no cumple `sound_threshold` − `sound_hysteresis` > 0, si hay claves desconocidas o repetidas, o si `params` está vacío, se devuelve `INVALID_MESSAGE` sin guardar cambios. Si la orden mezcla campos con y sin toque, todos esperan el toque. Mientras una configuración protegida está pendiente se rechazan otras configuraciones. Durante un alta o revocación que espera toque, la placa también rechaza `config.set` para que el guardado no demore la captura física.
 
-## Respuestas
+Ejemplos [inicio](examples/study-start.json), [configuración](examples/config-set.json) y [aviso](examples/alert-set.json).
 
-Mismo formato general que v1, con un tercer estado:
+## Respuestas de las órdenes nuevas
 
-| `status` | Cuándo | Campos |
+| HTTP | status | Campos |
 |---|---|---|
-| `applied` | El efecto ya ocurrió | `state` actualizado, `code: null`, `confirmation: null` |
-| `pending_confirmation` | La orden espera el toque físico | `state` actual (sin el cambio), `code: null`, `confirmation` |
-| `rejected` | No se aplicó | `state: null`, `code` estable, `confirmation: null` |
+| 200 | `applied` | `state` con el resultado, `code` y `confirmation` en `null` |
+| 202 | `pending_confirmation` | `state` previo al efecto, `code` en `null` y objeto `confirmation` |
+| 4xx/5xx | `rejected` | `state` y `confirmation` en `null`, `code` estable |
 
-`confirmation` en una respuesta pendiente:
+Los rechazos de autenticación y los errores tempranos que impiden identificar la orden conservan la forma v1. Esos rechazos tempranos, como una acción desconocida o un error léxico, no incluyen `confirmation`. Si el cuerpo se rechaza antes de leer un UUID válido, `request_id` es null. Si se leyó un UUID válido, la respuesta lo correlaciona aunque el resto de la orden sea inválido.
+
+El objeto `confirmation` de la respuesta 202 tiene esta forma:
 
 ```json
 {
   "id": 12,
-  "request_id": "<request_id de la orden>",
+  "request_id": "11111111-1111-4111-8111-000000000002",
   "lease_epoch": 3,
   "expires_in_ms": 15000
 }
 ```
 
-La app **no** debe mostrar la orden como aplicada mientras esté pendiente. El resultado final se consulta en `GET /v1/state`.
+La placa asocia el `operation_id` interno con el `request_id` de la orden y devuelve el UUID. Un reintento idempotente autorizado conserva la respuesta original, incluido un eventual 202. GET /v1/`state` muestra la confirmación más reciente y su resultado hasta que se reserva otra. La app debe seguir el `request_id` y mostrar el cambio como aplicado solo al observar ese resultado. Los reintentos de otra época siguen la precedencia de `DeviceAuthority` de Kotlin.
 
-Reglas de la confirmación implementadas en `pet_state.c`:
+### Confirmación física
 
-- Dura 15 000 ms desde que la placa la crea. Cuenta el instante en que se suelta el toque: un toque soltado dentro del plazo confirma aunque el gesto se informe unos 350 ms después.
-- Solo una a la vez: otra orden que requiera toque se rechaza con `CONFIRMATION_BUSY` mientras haya una pendiente.
-- Se cancela si cambia la época de control o si vence.
-- Solo la confirma una pulsación que empezó **después** de crearla; un toque repetido no la aplica dos veces.
-- Mientras está pendiente, el toque no inicia estudio ni pide voz.
+- Hay una sola reserva física a la vez, compartida con alta y revocación de clientes. Otra orden que la necesite recibe CONFIRMATION_BUSY. El LED parpadea mientras la placa espera el toque de estudio o configuración.
+- La ventana de toque dura 15 000 ms. El toque debe empezar después de la solicitud y soltarse antes del límite. La liberación dentro de la ventana cuenta aunque la clasificación del gesto llegue después, siempre que el permiso siga vigente al procesar el gesto.
+- Al vencer, liberar o perder el permiso, se cancela la orden que aún espera toque. Un toque que comenzó con esa reserva le sigue perteneciendo aunque se informe después de cancelar o de abrir otra reserva. Mientras se espera confirmación, el toque no inicia, pausa ni termina estudio ni solicita voz.
+- La configuración confirmada se guarda completa en segundo plano. Tras aceptar el toque, el estado sigue pendiente con `expires_in_ms` en cero mientras termina la escritura. Si falla el guardado, el resultado es `cancelled` y la configuración activa se conserva. Una configuración sin toque devuelve `STORAGE_FAILED` si falla el guardado.
+- Con estudio en pausa y sin confirmación pendiente, un toque breve cierra la sesión como `study.finish`, con sonido, evento y borrado de la marca. Con estudio en curso, ese toque no cambia la fase.
 
-Pendiente de implementar (no existe todavía en la placa):
+### Códigos de error añadidos
 
-- Cancelar la confirmación al perderse el permiso de control sin cambio de época. Hoy solo la cancela un cambio de época (`pet_on_epoch_change`); depende del permiso de T03.
-- Una señal en la placa (LED, sonido o pantalla) mientras hay una confirmación pendiente, para que el usuario sepa que debe tocar.
-- Toque que empezó con la confirmación pendiente y se soltó después de que venció: se ignora y no inicia estudio (D14, punto 3). Hoy sigue el camino normal: sin sesión activa inicia una, y con sesión en curso o en pausa `study_start` devuelve `STUDY_ERR_WRONG_PHASE`.
-- Con la sesión en pausa, un toque breve termina la sesión, igual que `study.finish` (D14, punto 1), con los mismos efectos de cierre: sonido de fin, borrado de la marca de sesión y evento registrado. Hoy el toque no hace nada, y esos efectos solo ocurren cuando la sesión termina en `pet_tick`.
-
-Un reintento con el mismo `request_id` devuelve la respuesta original, como en v1. Si la confirmación ya se resolvió, `GET /v1/state` muestra su estado final.
-
-## Códigos de error nuevos
-
-| HTTP | Código | Significado |
+| HTTP | `code` | Significado |
 |---|---|---|
-| 409 | `WRONG_PHASE` | La orden de estudio no corresponde a la fase actual (por ejemplo, pausar sin sesión) |
-| 409 | `CONFIRMATION_BUSY` | Ya hay una confirmación pendiente |
+| 409 | `WRONG_PHASE` | La orden de estudio no corresponde a la fase actual |
+| 409 | `CONFIRMATION_BUSY` | La ranura física está ocupada o una configuración protegida está pendiente |
 
-Los errores de rango o forma siguen usando `INVALID_MESSAGE`.
+Los errores de forma o rango conservan INVALID_MESSAGE. `STORAGE_FAILED` (500) también cubre un guardado de configuración que falla antes de responder.
 
-## Campos nuevos en `GET /v1/state`
+## Estado en `GET /v1/state`
+
+A los campos de v1 se suman estos campos en el estado de la API, incluidos los ACK que contienen un estado.
 
 ```json
 {
@@ -81,60 +74,26 @@ Los errores de rango o forma siguen usando `INVALID_MESSAGE`.
     "target_ms": 1500000
   },
   "alert_mode": "auto",
+  "sound_threshold": 0.5,
+  "sound_level": 0.021,
   "confirmation": null
 }
 ```
 
-- `phase`: `idle`, `running`, `paused`, `finished` o `interrupted`. `interrupted` aparece tras un reinicio con sesión activa; la placa no inventa la duración posterior al corte.
-- `elapsed_ms` sale del reloj monotónico de la placa. Cambiar la hora del teléfono o del PC no lo modifica.
-- `session_id` crece por sesión dentro de un arranque; junto con `boot_id` identifica la sesión.
-- `confirmation`: `null` o `{id, request_id, lease_epoch, state, expires_in_ms}` con `state` = `pending`, `applied` o `cancelled`.
+- `phase` puede ser `idle`, `running`, `paused`, `finished` o interrupted. Una marca activa recuperada tras un reinicio produce `interrupted` con identificador y tiempos en cero. El tiempo transcurrido solo usa el reloj monotónico de la placa. El identificador crece al iniciar sesiones en el mismo arranque y se combina con boot_id.
+- `alert_mode` es `manual` o auto. El aviso `manual` enciende el LED y evita un segundo aviso por reacción acústica. El arranque comienza en auto.
+- `sound_threshold` es el umbral activo. La placa lo guarda como `float` y lo emite con 9 cifras significativas (por ejemplo, 0.6 sale como 0.600000024), así que el cliente lo compara con tolerancia. `sound_level` es la última intensidad relativa a escala digital, entre 0 y 1, e inicia en cero. La placa no entrega audio ni mide dB SPL.
+- `confirmation` es `null` antes de la primera reserva o tiene `id`, `request_id`, `lease_epoch`, `expires_in_ms` y state. `state` es `pending`, `applied` o cancelled. `expires_in_ms` vale cero tras resolver la confirmación.
 
-## Telemetría y eventos
+## Eventos y muestras
 
-Para recuperar datos tras un corte (P16, #28). Solo clientes autenticados; no requieren permiso de control.
+`GET /v1/events` usa el cursor y formato de [Sincronización](SINCRONIZACION.md). Requiere autenticación sin permiso de control y sirve hasta 32 eventos por página de un búfer de 64. El arranque y la secuencia identifican cada evento, y el cursor anuncia la brecha si alguna entrada fue sobrescrita.
 
-- `GET /v1/telemetry/samples?after=<seq>&limit=<n>`
-- `GET /v1/telemetry/events?after=<seq>&limit=<n>`
+Cada evento tiene `sequence`, `uptime_ms`, `kind` y `value`, igual que en [Sincronización](SINCRONIZACION.md). Se conservan `touch`, `sound_reaction`, `study_changed` y confirmation. `study_changed` lleva la fase (0 `idle`, 1 `running`, 2 `paused`, 3 `finished`, 4 `interrupted`). `confirmation` registra el identificador interno al aplicar o cancelar la reserva. Los cambios de estado por órdenes y por acciones locales alimentan el mismo búfer.
 
-`after` es la última secuencia recibida (0 la primera vez); `limit` entre 1 y 50 para no superar los 4 096 bytes de respuesta.
+- `config_changed` identifica los campos de la configuración aplicada mediante la máscara 1 (umbral), 2 (histéresis), 4 (duración predeterminada), 8 (volumen) y 16 (silencio).
+- `alert_changed` lleva 0 para `auto` y 1 para manual.
 
-```json
-{
-  "version": 1,
-  "boot_id": "<uuid del arranque>",
-  "first_seq": 6,
-  "next_seq": 606,
-  "dropped": 5,
-  "gap": true,
-  "items": [
-    {"seq": 6, "uptime_ms": 5000, "sound_level": 0.021, "study_phase": "running"}
-  ]
-}
-```
+### Propuesta pendiente para las muestras históricas
 
-- Muestras: una por segundo, últimas 600 (10 minutos). Eventos: últimos 64, en un búfer separado.
-- `gap: true` indica que se sobrescribieron entradas posteriores a `after`; la app debe mostrar la brecha, no ocultarla.
-- Las secuencias empiezan en 1 en cada arranque. Si cambia `boot_id`, la app descarta el cursor y empieza desde 0.
-- Repetir la misma página devuelve las mismas entradas: la app deduplica por `boot_id` y `seq`.
-- `sound_level` es relativo a la escala digital (0 a 1), no dB.
-- Evento: `{seq, uptime_ms, kind, value}` con `kind` = `touch`, `sound_reaction`, `study_changed` o `confirmation`.
-- `after` mayor que la última secuencia emitida en este arranque (incluido 4 294 967 295) se rechaza con `INVALID_MESSAGE`; la placa ya lo detecta con `telemetry_sample_cursor_valid` y `telemetry_event_cursor_valid`.
-
-Pendiente para T03/T05: el búfer de telemetría no tiene exclusión mutua; la API que lo lea desde otra tarea debe protegerlo. `boot_id` todavía no existe en la placa.
-
-## Pendiente de decidir con T03
-
-- La placa identifica internamente la operación con un entero (`operation_id` en `pet_state.c`). La API debe asociarlo al `request_id` (UUID) de la orden y devolver este último.
-- Si los comandos de estudio se envían en el mismo `POST /v1/commands` o en rutas propias.
-- Qué hace la placa con una orden pendiente cuando la app se desconecta: este borrador propone cancelarla al vencer el permiso.
-
-## Implementación local disponible
-
-| Parte | Archivo |
-|---|---|
-| Fases y temporizador de estudio | `firmware/main/study_session.c` |
-| Confirmación, prioridades y modo de aviso | `firmware/main/pet_state.c` |
-| Umbral, histéresis e inhibición acústica | `firmware/main/sound_reaction.c` |
-| Búfer de muestras y eventos | `firmware/main/telemetry.c` |
-| Configuración y marca de sesión | `firmware/main/settings.c` |
+La placa mantiene localmente las últimas 600 muestras a 1 Hz. Cada muestra guarda `seq`, `uptime_ms`, `sound_level` y `study_phase`. La ruta de consulta propuesta es `GET /v1/telemetry/samples?after=<seq>&limit=<n>`, autenticada, con límite de 1 a 50. La página incluiría `version`, `boot_id`, `first_seq`, `next_seq`, `dropped`, `gap` e `items`. El consumidor reiniciaría el cursor al cambiar el arranque y deduplicaría por `boot_id` y `seq`. Se rechazarían cursores posteriores a la última secuencia emitida. El endpoint de eventos publicado es `GET /v1/events`.
