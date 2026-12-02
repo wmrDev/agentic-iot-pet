@@ -209,6 +209,44 @@ class ConnectionPresenterTest {
     }
 
     @Test
+    fun failedAddressRestoresThePreviousVerifiedEndpointForReconnect() = runTest {
+        val old = assertNotNull(DeviceAddress.parse("pet.local:8443"))
+        val candidate = assertNotNull(DeviceAddress.parse("other.local:443"))
+        val attempts = mutableListOf<DeviceAddress?>()
+        val presenter = fakePresenter {
+            attempts += it
+            if (it == candidate) throw DeviceClientException(DeviceFailure.TRANSPORT)
+            DeviceResponse(200, STATE)
+        }
+        presenter.setManualAddress(old.toString())
+        presenter.setManualAddress(candidate.toString())
+        assertEquals(old.toString(), presenter.state.value.address)
+        presenter.connect()
+        assertEquals(listOf<DeviceAddress?>(old, candidate, old), attempts)
+        assertEquals(old.toString(), store.get("ui/address/$DEVICE")?.decodeToString())
+    }
+
+    @Test
+    fun concurrentPairReportsBusyWhileTheActiveOperationContinues() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val presenter = fakePresenter {
+            release.await()
+            DeviceResponse(200, STATE)
+        }
+        val active = launch { presenter.connect() }
+        runCurrent()
+        assertTrue(presenter.state.value.busy)
+        try {
+            assertFalse(presenter.pair(""))
+            assertTrue(presenter.state.value.busy)
+        } finally {
+            release.complete(Unit)
+        }
+        active.join()
+        assertEquals(ConnectionStatus.CONNECTED, presenter.state.value.status)
+    }
+
+    @Test
     fun manualAddressIsSavedAndRestoredAfterPinnedStateRead() = runTest {
         val target = assertNotNull(DeviceAddress.parse("pet.local:8443"))
         val tryState: suspend (DeviceAddress?) -> DeviceResponse = {

@@ -18,6 +18,7 @@ import pet.pairing.PairedDevice
 import pet.pairing.PairingClient
 import pet.pairing.PairingException
 import pet.pairing.PairingFailure
+import pet.pairing.PairingOffer
 import pet.protocol.DeviceState
 import pet.protocol.ErrorCode
 import pet.protocol.canonicalUuid
@@ -58,7 +59,6 @@ class ConnectionPresenter internal constructor(
     private var device: PairedDevice? = null
     private var client: DeviceClient? = null
     private var manualAddress: DeviceAddress? = null
-    private var addressNeedsVerification = false
     private var deniedOnce = false
 
     suspend fun connect() = act(ConnectionStatus.CONNECTING, waitForLock = true) { refresh() }
@@ -90,17 +90,34 @@ class ConnectionPresenter internal constructor(
                 showMissingPairing()
                 return@act
             }
-            if (candidate != manualAddress) {
-                manualAddress = candidate
-                addressNeedsVerification = true
-                deniedOnce = false
+            val previous = manualAddress
+            if (candidate == previous) {
+                refresh()
+                return@act
             }
-            refresh()
+            manualAddress = candidate
+            var verified = false
+            try {
+                refresh(saveAddress = candidate)
+                verified = true
+            } catch (error: DeviceClientException) {
+                if (error.code != ErrorCode.UNAUTHENTICATED) throw error
+                show(ConnectionStatus.ACCESS_DENIED)
+            } finally {
+                if (!verified) manualAddress = previous
+            }
         }
         return true
     }
 
-    suspend fun pair(payload: String) = act(ConnectionStatus.PAIRING) {
+    /** Returns false when another connection operation already holds the lock. */
+    suspend fun pair(payload: String): Boolean = pairWithOffer { decodeOffer(payload) }
+
+    internal fun decodeOffer(payload: String): PairingOffer = pairing.decodeOffer(payload)
+
+    internal suspend fun pair(offer: PairingOffer): Boolean = pairWithOffer { offer }
+
+    private suspend fun pairWithOffer(decode: () -> PairingOffer) = act(ConnectionStatus.PAIRING) {
         if (restore() != null) {
             show(ConnectionStatus.ALREADY_PAIRED)
             return@act
@@ -109,7 +126,7 @@ class ConnectionPresenter internal constructor(
             show(ConnectionStatus.UNCONFIRMED)
             return@act
         }
-        val offer = pairing.decodeOffer(payload)
+        val offer = decode()
         // Write the reference first, so a restart can find the pairing even after an interrupted request.
         store.put(SELECTED_DEVICE, offer.deviceId.encodeToByteArray())
         val paired = try {
@@ -166,23 +183,20 @@ class ConnectionPresenter internal constructor(
             // An unreadable address hint does not invalidate the pairing.
             null
         }
-        addressNeedsVerification = false
         client = createClient(paired) { manualAddress }
         device = paired
         deniedOnce = false
     }
 
-    private suspend fun refresh() {
+    private suspend fun refresh(saveAddress: DeviceAddress? = null) {
         val paired = restore()
         if (paired == null) {
             showMissingPairing()
             return
         }
         val snapshot = checkNotNull(client).state()
-        if (addressNeedsVerification) {
-            val address = checkNotNull(manualAddress)
-            store.put(addressAlias(paired.deviceId), address.toString().encodeToByteArray())
-            addressNeedsVerification = false
+        if (saveAddress != null) {
+            store.put(addressAlias(paired.deviceId), saveAddress.toString().encodeToByteArray())
         }
         deniedOnce = false
         show(ConnectionStatus.CONNECTED, snapshot)
@@ -201,7 +215,6 @@ class ConnectionPresenter internal constructor(
         device = null
         client = null
         manualAddress = null
-        addressNeedsVerification = false
         deniedOnce = false
         store.delete(addressAlias(id))
         store.delete(SELECTED_DEVICE)
@@ -227,12 +240,12 @@ class ConnectionPresenter internal constructor(
         waitForLock: Boolean = false,
         shouldStart: (ConnectionViewState) -> Boolean = { true },
         action: suspend () -> Unit,
-    ) {
-        if (waitForLock) operation.lock() else if (!operation.tryLock()) return
+    ): Boolean {
+        if (waitForLock) operation.lock() else if (!operation.tryLock()) return false
         val previous = updates.value
         if (!shouldStart(previous)) {
             operation.unlock()
-            return
+            return false
         }
         val scheduled = previous.retry?.takeIf { initial == ConnectionStatus.CONNECTING }
         val starting = ConnectionViewState(
@@ -295,6 +308,7 @@ class ConnectionPresenter internal constructor(
             updates.update { ConnectionViewState(it.status, device, it.snapshot, retry = it.retry, address = addressLabel()) }
             operation.unlock()
         }
+        return true
     }
 
     private companion object {

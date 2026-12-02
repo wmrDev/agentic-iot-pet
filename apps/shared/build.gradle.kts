@@ -33,6 +33,8 @@ kotlin {
         }
         getByName("desktopMain").dependencies {
             implementation(libs.jna.platform)
+            implementation(libs.jserialcomm)
+            implementation(libs.zxing.core)
         }
         getByName("desktopTest").resources.srcDir(rootProject.file("contracts/examples"))
         getByName("desktopTest").kotlin.srcDir(rootProject.file("simulator/src/testSupport/kotlin"))
