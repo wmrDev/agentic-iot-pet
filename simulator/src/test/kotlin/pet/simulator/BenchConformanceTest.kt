@@ -32,7 +32,12 @@ class BenchConformanceTest {
         )
         try {
             for (case in listOf(cases::evictedRetryIsStale, cases::foreignAndRevokedCredentialsGetUniform401,
-                cases::oldEpochIsRejected, cases::restartInvalidatesLeaseAndPendingOperations)) {
+                cases::oldEpochIsRejected, cases::clientMismatchIsForbidden, cases::malformedBodiesAreRejectedWithoutEffect,
+                cases::oversizedAndForeignMediaAreRejectedWithoutEffect, cases::reusedIdWithOtherBodyConflicts,
+                cases::ownershipAndExpiryAreEnforced, cases::exactRetryReturnsTheOriginalAck,
+                cases::retainedRetryFromOldEpochIsStaleEpoch,
+                // Last: it asks for a power cycle.
+                cases::restartInvalidatesLeaseAndPendingOperations)) {
                 println("Running ${case.name}")
                 case()
                 println("Passed ${case.name}")
