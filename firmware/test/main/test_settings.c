@@ -121,6 +121,7 @@ static void test_paused_tap_finishes_with_close_effects(void)
 {
     pet_init(&s_pet, STUDY_MIN_DURATION_MS);
     telemetry_init(&s_telemetry);
+    events_attach(&s_telemetry); // as pet_app_start does: events are recorded through events.c
     study_start(&s_pet.study, STUDY_MIN_DURATION_MS, 0);
     study_pause(&s_pet.study, 1000);
     sounds_played = 0;

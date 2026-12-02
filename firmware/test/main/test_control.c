@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "api.h"
@@ -336,9 +337,14 @@ static void study_command(unsigned id, const char *action, const char *params)
 static void test_study_commands_and_event_replay(void)
 {
     setup();
-    static telemetry_t telemetry;
-    telemetry_init(&telemetry);
-    events_attach(&telemetry);
+    // Heap, not .bss: keeps the test app within DRAM. Stays attached after the test.
+    static telemetry_t *telemetry;
+    if (telemetry == NULL) {
+        telemetry = malloc(sizeof(*telemetry));
+        TEST_ASSERT_NOT_NULL(telemetry);
+    }
+    telemetry_init(telemetry);
+    events_attach(telemetry);
     acquire();
     study_command(2, "study.pause", "{}");
     expect(API_COMMANDS, auth_a, 409, "WRONG_PHASE");

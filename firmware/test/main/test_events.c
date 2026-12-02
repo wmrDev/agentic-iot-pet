@@ -6,17 +6,23 @@
 #include "nvs_flash.h"
 #include "unity.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define BOOT "11111111-1111-4111-8111-111111111111"
 #define NEW_BOOT "22222222-2222-4222-8222-222222222222"
 
-static telemetry_t telemetry;
+// Heap, not .bss: the test app already holds several 16 KB telemetry buffers in DRAM.
+static telemetry_t *telemetry;
 
 static void populate(uint32_t count)
 {
-    telemetry_init(&telemetry);
-    events_attach(&telemetry);
+    if (telemetry == NULL) {
+        telemetry = malloc(sizeof(*telemetry));
+        TEST_ASSERT_NOT_NULL(telemetry);
+    }
+    telemetry_init(telemetry);
+    events_attach(telemetry);
     for (uint32_t n = 1; n <= count; ++n) {
         events_record(n, TELEMETRY_EVENT_TOUCH, n);
     }
@@ -78,7 +84,7 @@ static void test_events_validate_the_entire_cursor(void)
 static void test_events_sequence_does_not_wrap(void)
 {
     populate(0);
-    telemetry.event_next_seq = UINT32_MAX;
+    telemetry->event_next_seq = UINT32_MAX;
     events_record(1, TELEMETRY_EVENT_TOUCH, 1);
     events_record(2, TELEMETRY_EVENT_TOUCH, 2);
     event_page_t page;
