@@ -4,15 +4,15 @@ Asistente físico de escritorio con una cara en pantalla OLED, contacto táctil,
 
 Este README es la entrega de la **Evaluación 13 (EVA2) de Aplicaciones Móviles para IoT** (Aplicación Android + Hardware Microcontrolador). Según lo relatado por Walther el 26-11, el profesor aprobó adaptar la pauta con equivalencias funcionales (aún sin respaldo escrito); la correspondencia indicador por indicador está en [docs/entrega/EVA2.md](docs/entrega/EVA2.md). Entrega objetivo del proyecto: 16 de diciembre de 2026. Repositorio: https://github.com/wmrDev/agentic-iot-pet
 
-> **Corte de producto: b467621 (PR #57–#72).** Android y Windows tienen acceso local, pantalla de conexión, emparejamiento con huella fijada y reconexión. El firmware sirve HTTPS, control de expresión y eventos. Room y la sincronización incremental disponen de pruebas propias. La instalación física previa corresponde a la APK inicial y los registros de placa corresponden a banco. La prueba integrada Android↔placa sigue **NO EJECUTADA**. [Matriz EVA2](docs/entrega/EVA2.md).
+> **Corte de producto: 240b91f (PR #57–#77).** Android y Windows tienen acceso local, pantalla de conexión, emparejamiento con huella fijada, reconexión y un panel con lectura, historial, umbral, aviso manual o automático y temporizador de estudio. La app de Windows hace el alta por USB y muestra el QR. El firmware sirve HTTPS, expresión, órdenes de estudio, umbral y aviso con confirmación en el TTP223, y eventos. Room y la sincronización incremental disponen de pruebas propias. La instalación física previa corresponde a la APK inicial y los registros de placa corresponden a banco. La prueba integrada Android↔placa sigue **NO EJECUTADA**. [Matriz EVA2](docs/entrega/EVA2.md).
 
 ## 1. Integrantes y problema
 
 | Integrante | GitHub | Responsabilidad principal |
 |---|---|---|
-| Walther | [`wmrDev`](https://github.com/wmrDev) | Líder; app Android/KMP, contrato de mensajes e informe |
-| Winderson | [`WindersonCastrillo`](https://github.com/WindersonCastrillo) | Interfaz (mockup, pantallas) y montaje del hardware |
-| Maximiliano | [`MaxisotooH`](https://github.com/MaxisotooH) | Banco y pruebas físicas |
+| Walther | [`wmrDev`](https://github.com/wmrDev) | Líder; app Android/KMP, contrato de mensajes e informe. En esta entrega también el banco y las pruebas físicas, porque tiene el hardware (D21) |
+| Winderson | [`WindersonCastrillo`](https://github.com/WindersonCastrillo) | Interfaz (mockup, pantallas), capturas, guías de instalación y usabilidad |
+| Maximiliano | [`MaxisotooH`](https://github.com/MaxisotooH) | Revisión de seguridad (Q02), metodología de consumo, tabla de pruebas y guion de la demo (D21) |
 
 **Problema.** Al estudiar en un escritorio cuesta notar cuánto ruido hay alrededor y mantener un ritmo de trabajo. El Pet acompaña el estudio y reacciona al ruido cercano: mide la intensidad relativa del sonido con un micrófono, muestra una expresión en su pantalla y emite un aviso cuando se supera un umbral. Desde el teléfono se consulta la lectura y el historial, se ajusta el umbral y se activa o apaga el aviso. Los cambios protegidos requieren confirmar con un toque físico.
 
@@ -121,7 +121,7 @@ Respuesta con el **ACK de estado aplicado** ([reply-expression.json](contracts/e
 
 Un rechazo trae `status: "rejected"`, `state: null` y un `code` estable (`INVALID_MESSAGE`, `UNAUTHENTICATED`, `NOT_OWNER`, `STALE_EPOCH`, `BUSY`, `LEASE_EXPIRED`…). El permiso se adquiere, renueva y libera con `POST /v1/control/acquire`, `/renew` y `/release`.
 
-> **Estado:** los ejemplos pasan en la simulación de T01. El cliente y el firmware implementan las rutas v1. La aplicación física de la expresión y el ACK desde Android siguen pendientes. [T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · [Banco de órdenes](docs/pruebas/resultados/2026-11-30-fw-ordenes.md).
+> **Estado:** los ejemplos pasan en la simulación de T01. El cliente y el firmware implementan las rutas v1 y las órdenes de estudio, umbral y aviso de [ESTUDIO_Y_EVENTOS](contracts/ESTUDIO_Y_EVENTOS.md); los cambios protegidos responden 202 `pending_confirmation` hasta el toque. La aplicación física de las órdenes y el ACK desde Android siguen pendientes. [T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · [Banco de órdenes](docs/pruebas/resultados/2026-11-30-fw-ordenes.md).
 
 ### Equivalencia con la «comunicación serial» de la pauta
 
@@ -146,8 +146,8 @@ El único canal serie real es el USB de diagnóstico y de aprovisionamiento inic
 | Alta con oferta de un uso, confirmación física y credencial revocable por cliente | [Contrato](contracts/EMPAREJAMIENTO.md), [pairing.c](firmware/main/pairing.c) y [PairingClient](apps/shared/src/commonMain/kotlin/pet/pairing/PairingClient.kt) | Simulación en Kotlin/QEMU; banco USB, alta, toque y revocación pendientes. [#66](docs/pruebas/resultados/2026-11-30-fw-emparejamiento.md) |
 | Autenticación y control exclusivo, con época, secuencia e idempotencia | [DeviceAuthority](apps/shared/src/commonMain/kotlin/pet/control/DeviceAuthority.kt) y [authority.c](firmware/main/authority.c) | Tests Kotlin y QEMU. Una orden v1 aplicada devuelve el estado lógico. [#70](docs/pruebas/resultados/2026-11-30-fw-ordenes.md) |
 | Formato estricto, límites y rechazos de transporte | [ProtocolCodec](apps/shared/src/commonMain/kotlin/pet/protocol/ProtocolCodec.kt), [api.c](firmware/main/api.c) y [contrato v1](contracts/PROTOCOLO_INICIAL.md) | Simulación HTTPS/QEMU y compilación; conformidad física pendiente. [#67](docs/pruebas/resultados/2026-11-30-sim-conformance.md) · [#70](docs/pruebas/resultados/2026-11-30-fw-ordenes.md) |
-| Rangos de configuración y toque para cambios protegidos | [settings.c](firmware/main/settings.c) y [pet_state.c](firmware/main/pet_state.c) | Lógica local probada en QEMU; banco y recorrido de órdenes protegidas pendientes. [T04/D14](docs/pruebas/resultados/2026-11-30-t04-d14.md) |
-| Solo intensidad relativa y exclusión de secretos de los registros | [sensors.c](firmware/main/sensors.c), [contratos](contracts/EMPAREJAMIENTO.md) y [AGENTS.md](AGENTS.md) | Inspección de código y contrato. INMP441 pendiente tras el fallo de SCK en [H01](docs/pruebas/resultados/2026-11-28-H01-inmp441.md) |
+| Rangos de configuración y toque para cambios protegidos | [settings.c](firmware/main/settings.c), [pet_state.c](firmware/main/pet_state.c) y [pet_app.c](firmware/main/pet_app.c) | Órdenes por HTTPS con validación completa antes de efectos y confirmación en el TTP223, probadas en QEMU; banco y recorrido desde la app pendientes. [T04/D14](docs/pruebas/resultados/2026-11-30-t04-d14.md) · [#77](docs/pruebas/resultados/2026-12-01-fw-estudio.md) |
+| Solo intensidad relativa y exclusión de secretos de los registros | [sensors.c](firmware/main/sensors.c), [contratos](contracts/EMPAREJAMIENTO.md), [UsbProvisioner](apps/shared/src/desktopMain/kotlin/pet/provisioning/UsbProvisioner.kt) y [AGENTS.md](AGENTS.md) | Inspección de código y contrato. La contraseña Wi-Fi del alta por USB no pasa por `String` ni por registros, y se borra al enviarla ([#75](docs/pruebas/resultados/2026-12-01-usb-alta.md)). INMP441 pendiente tras el fallo de SCK en [H01](docs/pruebas/resultados/2026-11-28-H01-inmp441.md) |
 
 La revisión de seguridad [Q02 #16](https://github.com/wmrDev/agentic-iot-pet/issues/16) y las comprobaciones físicas E02 y E08 siguen pendientes.
 
@@ -161,6 +161,8 @@ Estados: **PASÓ EN HARDWARE**, **PASÓ EN SIMULADOR**, **TEST AUTOMÁTICO** (te
 | **Lecturas** | Lectura actual y guardada en Room | **TEST AUTOMÁTICO** de Room y eventos; E03 **NO EJECUTADA** | [Room](docs/pruebas/resultados/2026-11-30-t05-room.md) · [eventos](docs/pruebas/resultados/2026-11-30-sync-impl.md) · ficha [E03](docs/pruebas/eva02/FICHAS.md) |
 | Lecturas: formato del estado | `state.json` se decodifica y se codifica | **PASÓ EN SIMULADOR** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) |
 | **Comandos con ACK** | Orden `expression.set` aplicada y respuesta `applied` correlacionada | **PASÓ EN SIMULADOR** (HTTPS/QEMU). Con la placa: **NO EJECUTADA** | [Órdenes #70](docs/pruebas/resultados/2026-11-30-fw-ordenes.md) · ficha [E07](docs/pruebas/eva02/FICHAS.md) |
+| **Umbral y aviso** | `config.set` y `alert.set` esperan el toque (202), se aplican con él y se cancelan sin él; el panel muestra «Confirma en la mascota» | **PASÓ EN SIMULADOR** (105 pruebas Unity en QEMU; 145 de escritorio y 19 del simulador). Con la placa: **NO EJECUTADA** | [Firmware #77](docs/pruebas/resultados/2026-12-01-fw-estudio.md) · [panel #76](docs/pruebas/resultados/2026-12-01-app-panel.md) · fichas [E04–E06](docs/pruebas/eva02/FICHAS.md) |
+| **Alta por USB** | Wi-Fi y oferta por USB desde Windows y QR escaneado por Android | **TEST AUTOMÁTICO** con puerto serie falso. Con la placa: **NO EJECUTADA** | [Alta por USB #75](docs/pruebas/resultados/2026-12-01-usb-alta.md) |
 | **Rechazo 401** | Sin credencial: código `UNAUTHENTICATED` (HTTP 401 según el contrato) y sin datos | Simulado: **PASÓ EN SIMULADOR**. Con la placa: **NO EJECUTADA** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · ficha [E08](docs/pruebas/eva02/FICHAS.md) |
 | **Rechazo 409** | Códigos del contrato con HTTP 409: `BUSY`, `STALE_*`, `LEASE_EXPIRED`, `ID_CONFLICT` sin segundo efecto | Simulado: **PASÓ EN SIMULADOR** (un propietario y un `BUSY` en adquisiciones concurrentes; permiso vencido a 6.000 ms). Con la placa: **NO EJECUTADA** | [Registro T01](docs/pruebas/resultados/2026-11-26-T01-contrato.md) · ficha [E08](docs/pruebas/eva02/FICHAS.md) |
 | **Reconexión** | Corte de Wi-Fi, placa autónoma, recuperación de lecturas sin duplicados | **TEST AUTOMÁTICO** del presentador; E09 **NO EJECUTADA** | [Reconexión #72](docs/pruebas/resultados/2026-11-30-reconexion.md) · ficha [E09](docs/pruebas/eva02/FICHAS.md) |
@@ -171,7 +173,7 @@ Estados: **PASÓ EN HARDWARE**, **PASÓ EN SIMULADOR**, **TEST AUTOMÁTICO** (te
 | **Banco** · OLED SH1106 | Pantalla a 100 y 400 kHz | **PASÓ EN HARDWARE** | [H01 OLED](docs/pruebas/resultados/2026-11-28-H01-oled.md) |
 | **Banco** · cara parpadeando | Demo de la expresión en la OLED | **PASÓ EN HARDWARE** (demo de banco) | [H01 parpadeo](docs/pruebas/resultados/2026-11-28-H01-oled-parpadeo.md) |
 | **Banco** · micrófono INMP441 | Nivel relativo con silencio y palmadas | **FALLÓ** (estación 2.3 sin aprobar; diagnóstico en curso) | [H01 INMP441](docs/pruebas/resultados/2026-11-28-H01-inmp441.md) |
-| Firmware principal | Lógica autónoma y tests Unity | **COMPILA** y **PASÓ EN SIMULADOR** en QEMU para T04/D14; banco **NO EJECUTADO** | [T04/D14](docs/pruebas/resultados/2026-11-30-t04-d14.md) · [T04 en placa](docs/pruebas/T04_PLACA.md) |
+| Firmware principal | Lógica autónoma y tests Unity | **COMPILA** y **PASÓ EN SIMULADOR** en QEMU (105 pruebas Unity en #77); banco **NO EJECUTADO** | [T04/D14](docs/pruebas/resultados/2026-11-30-t04-d14.md) · [#77](docs/pruebas/resultados/2026-12-01-fw-estudio.md) · [T04 en placa](docs/pruebas/T04_PLACA.md) |
 | Mockup de la interfaz | Login, lecturas, umbral, aviso y estados de error | **PASÓ EN SIMULADOR** (20/20 en navegador); OLED físico: **NO EJECUTADA** | [V01](docs/pruebas/resultados/2026-11-27-V01-mockup.md) |
 | Consumo de placa y teléfono | Corriente por modo | **NO EJECUTADA** (montaje seguro con DT-830B por confirmar) | [CONSUMO.md](docs/pruebas/eva02/CONSUMO.md) · fichas E10 y E11 |
 
@@ -183,9 +185,9 @@ Quedan pendientes la integración Android↔placa, la verificación TLS en la pl
 
 ### Estado real
 
-T00 dejó el Gradle Wrapper y el diagnóstico de USB comprobado en banco. T01 fijó el contrato y la autoridad simulada. En b467621, T02 incorporó identidad, almacenes seguros y alta; T03 añadió el cliente, el servidor, las órdenes v1 y la batería de conformidad. T04/D14 cuenta con lógica local verificada en QEMU. T05 incorporó acceso local, Room y sincronización de eventos; T06 aporta la reconexión. La réplica Android → Windows sigue deshabilitada en producción mientras estén abiertas las decisiones D13. [Evidencia por nivel](docs/entrega/EVA2.md) · [Decisiones](docs/equipo/DECISIONES.md).
+T00 dejó el Gradle Wrapper y el diagnóstico de USB comprobado en banco. T01 fijó el contrato y la autoridad simulada. T02 incorporó identidad, almacenes seguros y alta, y en 240b91f también el alta por USB desde Windows (#75). T03 añadió el cliente, el servidor, las órdenes v1 y la batería de conformidad. T04/D14 cuenta con lógica local y órdenes de estudio, umbral y aviso con confirmación física verificadas en QEMU (#77). T05 incorporó acceso local, Room y sincronización de eventos; V02 suma el panel de la app (#76); T06 aporta la reconexión. La réplica Android → Windows queda sin envío por red en esta entrega, como recorte declarado en D19. [Evidencia por nivel](docs/entrega/EVA2.md) · [Decisiones](docs/equipo/DECISIONES.md).
 
-Maximiliano coordina el banco y la verificación en dos Android con la misma revisión. Walther integra el informe y Winderson prepara las capturas del mockup. [Plan de banco](docs/pruebas/eva02/README.md) · [Guion](docs/entrega/GUION.md).
+Según D21, Walther ejecuta el banco y la verificación en dos Android con la misma revisión, e integra el informe. Maximiliano prepara la revisión de seguridad, la metodología de consumo, la tabla de pruebas y el guion. Winderson prepara las capturas, las guías de instalación y presta el Galaxy. [Plan de banco](docs/pruebas/eva02/README.md) · [Guion](docs/entrega/GUION.md).
 
 ### Empieza aquí
 
