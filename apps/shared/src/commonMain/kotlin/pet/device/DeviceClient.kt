@@ -157,8 +157,10 @@ internal class ProtocolDeviceClient(
             return@withLock null
         }
         if (reply.code == ErrorCode.STALE_SEQUENCE) sequenceRejected = true
-        if (replayed && reply.code != null) {
-            // A later rejection cannot establish whether the original request took effect.
+        val definitiveRejection = reply.code in bodyRejections && reply.requestId == attempt.header.requestId
+        if (replayed && reply.code != null && !definitiveRejection) {
+            // A later rejection cannot establish whether the original request took effect, unless it is
+            // a correlated rejection of the identical body: validation precedes any effect.
             if (reply.code in consumedSequenceRejections) attempt.sequenceConsumed = true
             throw DeviceClientException(DeviceFailure.UNCONFIRMED, reply.code)
         }
@@ -205,6 +207,7 @@ internal class ProtocolDeviceClient(
 }
 
 private val beforeSendFailures = setOf(DeviceFailure.PAIRING_REQUIRED, DeviceFailure.STORAGE, DeviceFailure.TLS_IDENTITY)
+private val bodyRejections = setOf(ErrorCode.INVALID_MESSAGE)
 private val consumedSequenceRejections = setOf(
     ErrorCode.BUSY, ErrorCode.NOT_OWNER, ErrorCode.STALE_EPOCH, ErrorCode.LEASE_EXPIRED, ErrorCode.STALE_SEQUENCE,
     ErrorCode.WRONG_PHASE, ErrorCode.CONFIRMATION_BUSY,
