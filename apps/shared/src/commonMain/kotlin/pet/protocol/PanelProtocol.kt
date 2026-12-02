@@ -120,7 +120,7 @@ internal fun confirmationJson(value: Confirmation, includeState: Boolean): JsonO
 
 private val baseStateFields =
     setOf("version", "boot_id", "expression", "owner_client_id", "lease_epoch", "lease_remaining_ms", "uptime_ms")
-private val studyStateFields = setOf("study", "alert_mode", "confirmation")
+private val studyStateFields = setOf("study", "alert_mode", "sound_threshold", "confirmation")
 private val baseReplyFields = setOf("version", "request_id", "status", "state", "code")
 private val confirmationFields = setOf("id", "request_id", "lease_epoch", "expires_in_ms")
 private val unsigned = Regex("0|[1-9][0-9]*")
@@ -150,6 +150,7 @@ internal fun JsonObject.deviceState(): DeviceState {
         alertMode = if (extended) alertMode("alert_mode") else null,
         confirmation = confirmation,
         soundLevel = optional("sound_level") { number(it).takeIf { level -> level in 0.0..1.0 } ?: invalid() },
+        soundThreshold = if (extended) number("sound_threshold").takeIf { it > 0.0 && it <= 1.0 } ?: invalid() else null,
     )
 }
 
@@ -204,7 +205,8 @@ private fun JsonObject.confirmation(includeState: Boolean): Confirmation {
     val id = unsignedLong("id").takeIf { it in 1..MAX_DEVICE_COUNTER } ?: invalid()
     val epoch = integer("lease_epoch").takeIf { it > 0 } ?: invalid()
     val expires = integer("expires_in_ms")
-    if (state == ConfirmationState.PENDING && expires !in 1..CONFIRMATION_TIMEOUT_MS ||
+    // A pending confirmation can report 0 ms left: the touch was accepted and the board is still storing.
+    if (state == ConfirmationState.PENDING && expires !in 0..CONFIRMATION_TIMEOUT_MS ||
         state != ConfirmationState.PENDING && expires != 0
     ) invalid()
     return Confirmation(id, uuid("request_id"), epoch, expires, state)

@@ -53,6 +53,7 @@ data class DeviceState(
     val alertMode: AlertMode? = null,
     val confirmation: Confirmation? = null,
     val soundLevel: Double? = null,
+    val soundThreshold: Double? = null,
 )
 
 enum class ErrorCode(val httpStatus: Int) {

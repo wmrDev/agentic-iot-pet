@@ -75,6 +75,7 @@ internal fun PanelScreen(presenter: PanelPresenter, online: Boolean) {
                     Text("Nivel de sonido relativo · ${(level * 100).roundToInt()} %")
                     LinearProgressIndicator(progress = { level.toFloat() }, modifier = Modifier.fillMaxWidth())
                 }
+                it.soundThreshold?.let { threshold -> Text("Umbral activo · ${(threshold * 100).roundToInt()} %") }
                 Text("Modo de aviso · ${when (it.alertMode) {
                     AlertMode.AUTO -> "automático"
                     AlertMode.MANUAL -> "manual"
@@ -217,4 +218,6 @@ private fun EventKind.label(value: Long) = when (this) {
     EventKind.SOUND_REACTION -> "Reacción al sonido"
     EventKind.STUDY_CHANGED -> "Estudio · ${StudyPhase.entries.getOrNull(value.toInt())?.label() ?: "cambio de fase"}"
     EventKind.CONFIRMATION -> "Confirmación física"
+    EventKind.CONFIG_CHANGED -> "Configuración cambiada"
+    EventKind.ALERT_CHANGED -> if (value == 1L) "Aviso manual" else "Aviso automático"
 }

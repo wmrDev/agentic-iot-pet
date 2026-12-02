@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import pet.control.DeviceAuthority
 import pet.history.EventKind
+import pet.protocol.AlertMode
 import pet.protocol.ConfirmationState
 import pet.protocol.ControlAction
 import pet.protocol.DeviceState
@@ -69,6 +70,11 @@ class HttpsDeviceServer(
             (last?.id != confirmation.id || last.state != ConfirmationState.APPLIED)
         ) {
             events.record(state.uptimeMs, EventKind.CONFIRMATION, confirmation.id)
+        }
+        val alert = state.alertMode
+        if (alert != null && previous?.alertMode != null && previous?.alertMode != alert) {
+            // Same encoding as the firmware: 0 auto, 1 manual.
+            events.record(state.uptimeMs, EventKind.ALERT_CHANGED, if (alert == AlertMode.MANUAL) 1L else 0L)
         }
         previous = state
         return state

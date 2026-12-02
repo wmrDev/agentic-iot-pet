@@ -105,6 +105,7 @@ object ProtocolCodec {
                 put("target_ms", study.targetMs)
             })
             put("alert_mode", checkNotNull(state.alertMode).wireName)
+            put("sound_threshold", checkNotNull(state.soundThreshold))
             put("confirmation", state.confirmation?.let { confirmationJson(it, includeState = true) } ?: JsonNull)
         }
         state.soundLevel?.let { put("sound_level", it) }

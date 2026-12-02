@@ -18,6 +18,9 @@ internal class SimulatedPanel {
     var confirmation: Confirmation? = null
         private set
 
+    val soundThreshold: Double
+        get() = checkNotNull(config.soundThreshold)
+
     private var lastTick = 0L
     private var config = PanelAction.SetConfig(0.5, 0.05, 1_500_000, 30, false)
     private var pending: PanelAction? = null
@@ -42,6 +45,8 @@ internal class SimulatedPanel {
     fun apply(request: PanelCommand, now: Long): ErrorCode? {
         val action = request.action
         if (action is PanelAction.SetConfig && !validSoundConfig(action)) return ErrorCode.INVALID_MESSAGE
+        // As in the firmware: while a protected configuration waits for the touch, no other configuration applies.
+        if (action is PanelAction.SetConfig && pending is PanelAction.SetConfig) return ErrorCode.CONFIRMATION_BUSY
         if (action.requiresTouch) {
             if (pending != null) return ErrorCode.CONFIRMATION_BUSY
             val id = (confirmation?.id ?: 0) + 1

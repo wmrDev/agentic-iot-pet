@@ -16,7 +16,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 
 data class SyncCursor(val bootId: String, val lastSequence: Long)
 
-enum class EventKind { TOUCH, SOUND_REACTION, STUDY_CHANGED, CONFIRMATION }
+enum class EventKind { TOUCH, SOUND_REACTION, STUDY_CHANGED, CONFIRMATION, CONFIG_CHANGED, ALERT_CHANGED }
 
 data class HistoryEvent(val sequence: Long, val uptimeMs: Long, val kind: EventKind, val value: Long)
 

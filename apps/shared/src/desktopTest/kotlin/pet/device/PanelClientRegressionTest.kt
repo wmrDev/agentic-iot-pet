@@ -145,7 +145,7 @@ class PanelClientRegressionTest {
         val state = """
             {"version":1,"boot_id":"$boot","expression":"idle","owner_client_id":"$clientId","lease_epoch":2,
             "lease_remaining_ms":6000,"uptime_ms":0,"study":{"session_id":0,"phase":"idle","elapsed_ms":0,"target_ms":0},
-            "alert_mode":"auto","confirmation":null,"sound_level":0.42}
+            "alert_mode":"auto","sound_threshold":0.5,"confirmation":null,"sound_level":0.42}
         """.trimIndent()
     }
 }

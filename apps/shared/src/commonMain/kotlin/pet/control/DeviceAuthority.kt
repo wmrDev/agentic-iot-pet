@@ -161,6 +161,7 @@ class DeviceAuthority(private val clock: MonotonicClock, private val bootId: Str
             alertMode = panel.alertMode.takeIf { includePanel },
             confirmation = panel.confirmation.takeIf { includePanel },
             soundLevel = soundLevel.takeIf { includePanel },
+            soundThreshold = panel.soundThreshold.takeIf { includePanel },
         )
     }
 

@@ -208,7 +208,7 @@ class PanelPresenter(
             val state = previous.snapshot
             // Legacy acquire/renew/release ACKs carry lease data only. Preserve the last known panel fields.
             val current = if (snapshot.study == null && state?.bootId == snapshot.bootId) {
-                snapshot.copy(study = state.study, alertMode = state.alertMode, soundLevel = snapshot.soundLevel ?: state.soundLevel)
+                snapshot.copy(study = state.study, alertMode = state.alertMode, soundLevel = snapshot.soundLevel ?: state.soundLevel, soundThreshold = state.soundThreshold)
             } else snapshot
             previous.copy(snapshot = current, readingError = null)
         }
