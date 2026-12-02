@@ -2,12 +2,14 @@ package pet.control
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import pet.protocol.AlertMode
 import pet.protocol.Command
 import pet.protocol.ControlAction
 import pet.protocol.ControlRequest
 import pet.protocol.DeviceState
 import pet.protocol.ErrorCode
 import pet.protocol.Expression
+import pet.protocol.PanelCommand
 import pet.protocol.Principal
 import pet.protocol.Reply
 import pet.protocol.Request
@@ -38,6 +40,8 @@ class DeviceAuthority(private val clock: MonotonicClock, private val bootId: Str
     private var leaseEpoch = 0
     private var expression = Expression.IDLE
     private var expressionExpiresAtMs = 0L
+    private val panel = SimulatedPanel()
+    private var soundLevel = 0.0
 
     init {
         require(canonicalUuid.matches(bootId))
@@ -51,6 +55,7 @@ class DeviceAuthority(private val clock: MonotonicClock, private val bootId: Str
         if (header.bootId != bootId) return@withLock reject(request, ErrorCode.STALE_BOOT)
 
         val now = clock.nowMs() - startedAt
+        updatePanel(now)
         val history = clients.getOrPut(header.clientId) { ClientRequests() }
         val stored = history.replies[header.requestId]
         if (stored != null) return@withLock retry(request, stored, now)
@@ -72,8 +77,20 @@ class DeviceAuthority(private val clock: MonotonicClock, private val bootId: Str
         clients.remove(clientId)
     }
 
-    suspend fun snapshot(): DeviceState = mutex.withLock {
-        stateAt(clock.nowMs() - startedAt)
+    suspend fun snapshot(includePanel: Boolean = false): DeviceState = mutex.withLock {
+        stateAt(clock.nowMs() - startedAt, includePanel)
+    }
+
+    suspend fun confirmTouch() = mutex.withLock {
+        val now = clock.nowMs() - startedAt
+        updatePanel(now)
+        panel.confirm()
+        stateAt(now, includePanel = true)
+    }
+
+    suspend fun setSoundLevel(level: Double) = mutex.withLock {
+        require(level.isFinite() && level in 0.0..1.0)
+        soundLevel = level
     }
 
     private fun retry(request: Request, stored: StoredReply, now: Long): Reply {
@@ -107,6 +124,7 @@ class DeviceAuthority(private val clock: MonotonicClock, private val bootId: Str
                     expression = request.expression
                     expressionExpiresAtMs = now + request.durationMs
                 }
+                is PanelCommand -> panel.apply(request, now)?.let { return reject(request, it) }
                 is ControlRequest -> {
                     lease = if (request.action == ControlAction.RENEW) {
                         current.copy(expiresAtMs = now + LEASE_DURATION_MS)
@@ -116,18 +134,34 @@ class DeviceAuthority(private val clock: MonotonicClock, private val bootId: Str
                 }
             }
         }
-        return Reply(request.header.requestId, stateAt(now), null)
+        val state = stateAt(now, includePanel = request is PanelCommand)
+        val confirmation = state.confirmation?.takeIf { request is PanelCommand && request.action.requiresTouch }
+        return Reply(request.header.requestId, state, null, confirmation)
     }
 
-    private fun stateAt(now: Long): DeviceState {
+    private fun updatePanel(now: Long) {
+        panel.advance(now, leaseEpoch.takeIf { lease?.let { now < it.expiresAtMs } == true })
+    }
+
+    private fun stateAt(now: Long, includePanel: Boolean): DeviceState {
         val current = lease?.takeIf { now < it.expiresAtMs }
+        updatePanel(now)
         return DeviceState(
             bootId,
-            if (now < expressionExpiresAtMs) expression else Expression.IDLE,
+            when {
+                now < expressionExpiresAtMs -> expression
+                panel.alertMode == AlertMode.MANUAL -> Expression.ALERT
+                else -> Expression.IDLE
+            },
             current?.ownerClientId,
             leaseEpoch,
             current?.let { it.expiresAtMs - now } ?: 0L,
             now,
+            study = panel.study.takeIf { includePanel },
+            alertMode = panel.alertMode.takeIf { includePanel },
+            confirmation = panel.confirmation.takeIf { includePanel },
+            soundLevel = soundLevel.takeIf { includePanel },
+            soundThreshold = panel.soundThreshold.takeIf { includePanel },
         )
     }
 

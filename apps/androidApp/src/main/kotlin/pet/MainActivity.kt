@@ -22,6 +22,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             PetApp(login, connection, monitorConnection = {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { connection.monitor() }
+            }, monitorPanel = { monitor ->
+                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { monitor() }
             }) { enabled, onOffer -> ScanOffer(enabled, onOffer) }
         }
     }

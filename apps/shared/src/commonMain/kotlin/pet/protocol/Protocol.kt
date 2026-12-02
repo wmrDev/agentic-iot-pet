@@ -49,6 +49,11 @@ data class DeviceState(
     val leaseEpoch: Int,
     val leaseRemainingMs: Long,
     val uptimeMs: Long,
+    val study: StudyState? = null,
+    val alertMode: AlertMode? = null,
+    val confirmation: Confirmation? = null,
+    val soundLevel: Double? = null,
+    val soundThreshold: Double? = null,
 )
 
 enum class ErrorCode(val httpStatus: Int) {
@@ -69,6 +74,7 @@ enum class ErrorCode(val httpStatus: Int) {
     DEVICE_MISMATCH(409),
     CONFIRMATION_EXPIRED(409),
     CONFIRMATION_BUSY(409),
+    WRONG_PHASE(409),
     CLIENT_LIMIT_REACHED(409),
     UNKNOWN_CLIENT(409),
     MESSAGE_TOO_LARGE(413),
@@ -76,13 +82,21 @@ enum class ErrorCode(val httpStatus: Int) {
     STORAGE_FAILED(500),
 }
 
-data class Reply(val requestId: String?, val state: DeviceState?, val code: ErrorCode?) {
+data class Reply(
+    val requestId: String?,
+    val state: DeviceState?,
+    val code: ErrorCode?,
+    val confirmation: Confirmation? = null,
+) {
     init {
         require((state == null) != (code == null))
+        require(confirmation == null || (
+            state != null && confirmation.state == ConfirmationState.PENDING && confirmation.requestId == requestId
+        ))
     }
 }
 
-class ProtocolException(val code: ErrorCode) : IllegalArgumentException(code.name)
+class ProtocolException(val code: ErrorCode, val requestId: String? = null) : IllegalArgumentException(code.name)
 
 internal fun Request.isValid(): Boolean {
     if (header.version != PROTOCOL_VERSION || header.sequence <= 0 ||
@@ -92,6 +106,7 @@ internal fun Request.isValid(): Boolean {
 
     return when (this) {
         is Command -> leaseEpoch > 0 && durationMs in 100..5000
+        is PanelCommand -> leaseEpoch > 0 && action.isValid()
         is ControlRequest -> when (action) {
             ControlAction.ACQUIRE -> leaseEpoch == null
             ControlAction.RENEW, ControlAction.RELEASE -> leaseEpoch != null && leaseEpoch > 0

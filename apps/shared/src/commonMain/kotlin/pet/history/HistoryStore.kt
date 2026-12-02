@@ -19,6 +19,9 @@ class HistoryStore internal constructor(private val database: HistoryDatabase) :
     suspend fun events(deviceId: String, bootId: String): List<HistoryEvent> =
         dao.events(deviceId, bootId, after = 0, through = MAX_SEQUENCE)
 
+    internal suspend fun recentEvents(deviceId: String, bootId: String): List<HistoryEvent> =
+        dao.recentEvents(deviceId, bootId)
+
     suspend fun gaps(deviceId: String, bootId: String): List<EventGap> = dao.gaps(deviceId, bootId)
 
     suspend fun sessions(deviceId: String, bootId: String): List<StudySession> = dao.sessions(deviceId, bootId)

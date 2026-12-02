@@ -16,7 +16,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 
 data class SyncCursor(val bootId: String, val lastSequence: Long)
 
-enum class EventKind { TOUCH, SOUND_REACTION, STUDY_CHANGED, CONFIRMATION }
+enum class EventKind { TOUCH, SOUND_REACTION, STUDY_CHANGED, CONFIRMATION, CONFIG_CHANGED, ALERT_CHANGED }
 
 data class HistoryEvent(val sequence: Long, val uptimeMs: Long, val kind: EventKind, val value: Long)
 
@@ -100,6 +100,9 @@ internal interface HistoryDao {
             "AND bootId = :bootId AND sequence > :after AND sequence <= :through ORDER BY sequence",
     )
     suspend fun events(deviceId: String, bootId: String, after: Long, through: Long): List<HistoryEvent>
+
+    @Query("SELECT sequence, uptimeMs, kind, value FROM history_events WHERE deviceId = :deviceId AND bootId = :bootId ORDER BY sequence DESC LIMIT 20")
+    suspend fun recentEvents(deviceId: String, bootId: String): List<HistoryEvent>
 
     @Insert
     suspend fun insertEvents(events: List<StoredEvent>)

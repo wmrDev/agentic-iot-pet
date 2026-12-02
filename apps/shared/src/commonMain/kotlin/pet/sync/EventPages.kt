@@ -1,7 +1,6 @@
 package pet.sync
 
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -17,6 +16,7 @@ import pet.history.EventPage
 import pet.history.HistoryEvent
 import pet.history.SyncCursor
 import pet.protocol.ErrorCode
+import pet.protocol.ProtocolCodec
 import pet.protocol.ProtocolException
 import pet.protocol.canonicalUuid
 import pet.protocol.integer
@@ -85,12 +85,8 @@ internal suspend fun syncAfter(cursor: SyncCursor?, exchange: suspend (String, S
                 409 -> ErrorCode.STALE_BOOT
                 else -> invalidResponse()
             }
-            val fields = setOf("version", "request_id", "status", "state", "code")
-            val rejection = readStrictObject(response.body, fields, MAX_DEVICE_REPLY_BYTES)
-            if (rejection.integer("version") != 1 || rejection["request_id"] != JsonNull ||
-                rejection["state"] != JsonNull || rejection.string("status") != "rejected" ||
-                rejection.string("code") != code.name
-            ) invalidResponse()
+            val rejection = ProtocolCodec.decodeReply(response.body)
+            if (rejection.requestId != null || rejection.code != code) invalidResponse()
             throw DeviceClientException(DeviceFailure.REJECTED, code)
         }
         val json = readStrictObject(response.body, setOf("version", "events", "next_cursor", "gap"), MAX_DEVICE_REPLY_BYTES)

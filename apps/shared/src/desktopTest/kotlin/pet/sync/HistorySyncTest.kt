@@ -28,13 +28,14 @@ class HistorySyncTest {
         try {
             var current = boot
             var breakPage = false
+            var staleWithSameBoot = false
             TestTls.serve({ exchange ->
                 val path = exchange.requestURI.path
                 val query = exchange.requestURI.rawQuery
                 val (status, body) = when {
                     path == "/v1/state" -> 200 to state(current)
                     path != "/v1/events" -> 404 to "{}"
-                    query == "boot_id=$boot&last_sequence=3" && current == nextBoot -> 409 to
+                    query == "boot_id=$boot&last_sequence=3" && (current == nextBoot || staleWithSameBoot) -> 409 to
                         """{"version":1,"request_id":null,"status":"rejected","state":null,"code":"STALE_BOOT"}"""
                     query != "boot_id=$current&last_sequence=0" -> 400 to "{}"
                     breakPage -> 200 to page(boot, 3)
@@ -51,6 +52,13 @@ class HistorySyncTest {
                         val sync = HistorySync(device, client, history)
                         assertEquals(SyncCursor(boot, 3), sync.syncNext().nextCursor)
                         assertEquals(listOf(EventGap(device, boot, 1, 2)), history.gaps(device, boot))
+
+                        staleWithSameBoot = true
+                        assertEquals(DeviceFailure.INVALID_RESPONSE, assertFailsWith<DeviceClientException> {
+                            sync.syncNext()
+                        }.failure)
+                        assertEquals(SyncCursor(boot, 3), history.cursor(device))
+                        staleWithSameBoot = false
                         current = nextBoot
                         breakPage = true
                         assertEquals(DeviceFailure.INVALID_RESPONSE, assertFailsWith<DeviceClientException> {
