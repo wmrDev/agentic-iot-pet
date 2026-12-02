@@ -29,7 +29,7 @@ Ejemplos [inicio](examples/study-start.json), [configuración](examples/config-s
 | 202 | `pending_confirmation` | `state` previo al efecto, `code` en `null` y objeto `confirmation` |
 | 4xx/5xx | `rejected` | `state` y `confirmation` en `null`, `code` estable |
 
-Los rechazos de autenticación y los errores tempranos que impiden identificar la orden conservan la forma v1. Si el cuerpo se rechaza antes de leer un UUID válido, `request_id` es null. Si se leyó un UUID válido, la respuesta lo correlaciona aunque el resto de la orden sea inválido.
+Los rechazos de autenticación y los errores tempranos que impiden identificar la orden conservan la forma v1. Esos rechazos tempranos, como una acción desconocida o un error léxico, no incluyen `confirmation`. Si el cuerpo se rechaza antes de leer un UUID válido, `request_id` es null. Si se leyó un UUID válido, la respuesta lo correlaciona aunque el resto de la orden sea inválido.
 
 El objeto `confirmation` de la respuesta 202 tiene esta forma:
 
@@ -82,14 +82,14 @@ A los campos de v1 se suman estos campos en el estado de la API, incluidos los A
 
 - `phase` puede ser `idle`, `running`, `paused`, `finished` o interrupted. Una marca activa recuperada tras un reinicio produce `interrupted` con identificador y tiempos en cero. El tiempo transcurrido solo usa el reloj monotónico de la placa. El identificador crece al iniciar sesiones en el mismo arranque y se combina con boot_id.
 - `alert_mode` es `manual` o auto. El aviso `manual` enciende el LED y evita un segundo aviso por reacción acústica. El arranque comienza en auto.
-- `sound_threshold` es el umbral activo. `sound_level` es la última intensidad relativa a escala digital, entre 0 y 1, e inicia en cero. La placa no entrega audio ni mide dB SPL.
+- `sound_threshold` es el umbral activo. La placa lo guarda como `float` y lo emite con 9 cifras significativas (por ejemplo, 0.6 sale como 0.600000024), así que el cliente lo compara con tolerancia. `sound_level` es la última intensidad relativa a escala digital, entre 0 y 1, e inicia en cero. La placa no entrega audio ni mide dB SPL.
 - `confirmation` es `null` antes de la primera reserva o tiene `id`, `request_id`, `lease_epoch`, `expires_in_ms` y state. `state` es `pending`, `applied` o cancelled. `expires_in_ms` vale cero tras resolver la confirmación.
 
 ## Eventos y muestras
 
 `GET /v1/events` usa el cursor y formato de [Sincronización](SINCRONIZACION.md). Requiere autenticación sin permiso de control y sirve hasta 32 eventos por página de un búfer de 64. El arranque y la secuencia identifican cada evento, y el cursor anuncia la brecha si alguna entrada fue sobrescrita.
 
-Cada evento tiene `seq`, `uptime_ms`, `kind` y value. Se conservan `touch`, `sound_reaction`, `study_changed` y confirmation. `study_changed` lleva la fase (0 `idle`, 1 `running`, 2 `paused`, 3 `finished`, 4 `interrupted`). `confirmation` registra el identificador interno al aplicar o cancelar la reserva. Los cambios de estado por órdenes y por acciones locales alimentan el mismo búfer.
+Cada evento tiene `sequence`, `uptime_ms`, `kind` y `value`, igual que en [Sincronización](SINCRONIZACION.md). Se conservan `touch`, `sound_reaction`, `study_changed` y confirmation. `study_changed` lleva la fase (0 `idle`, 1 `running`, 2 `paused`, 3 `finished`, 4 `interrupted`). `confirmation` registra el identificador interno al aplicar o cancelar la reserva. Los cambios de estado por órdenes y por acciones locales alimentan el mismo búfer.
 
 - `config_changed` identifica los campos de la configuración aplicada mediante la máscara 1 (umbral), 2 (histéresis), 4 (duración predeterminada), 8 (volumen) y 16 (silencio).
 - `alert_changed` lleva 0 para `auto` y 1 para manual.

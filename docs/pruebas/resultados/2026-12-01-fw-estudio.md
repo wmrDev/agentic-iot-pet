@@ -13,7 +13,7 @@
   - **Fase roja.** El binario de Codex `unity-red.bin`, compilado antes de conectar las órdenes, dio 4 fallos esperados en `test_control.c`: la placa devolvía HTTP 400 donde los casos nuevos esperaban 409, 200 o 202. Los demás grupos pasaron.
   - **Ajustes de Claude.** La primera compilación del trabajo de Codex no enlazaba: la app de pruebas excedía `dram0_0_seg` en unos 36 KB, porque cada prueba reservaba un `telemetry_t` de 16 KB en `.bss`. Esos buffers pasaron al heap. Además:
     - `test_identity_https` esperaba el formato anterior de `GET /v1/state`;
-    - `test_paused_tap_finishes_with_close_effects` no conectaba la telemetría a `events.c`, como sí lo hace `pet_app_start` (`pet_app.c:451`).
+    - `test_paused_tap_finishes_with_close_effects` no conectaba la telemetría a `events.c`, como sí lo hace `pet_app_init`, llamado desde `pet_app_start` (`pet_app.c:451`).
     
     Las pruebas siguen comprobando lo mismo.
   - **Verde.** 105 pruebas en cinco grupos (67, 7, 11, 14 y 6), sin fallos ni omitidas.

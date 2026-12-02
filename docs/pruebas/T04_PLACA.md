@@ -87,6 +87,7 @@ Medir el tiempo entre el fin del sonido y la siguiente reacción posible. Si 200
 ## Qué no demuestran estas pruebas
 
 Órdenes desde Android o Windows (P03 completo, T03), confirmación de una operación real de la app (P12 completo), recuperación de telemetría por la red (P16, T05) ni consumo (E10 de EVA_02).
+
 ## Órdenes HTTPS y confirmación TTP223
 
 **NO EJECUTADO.** Usar un cliente emparejado que acepte el estado ampliado de T04, con huella fijada. Registrar la revisión y las condiciones de banco.
