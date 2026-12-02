@@ -156,7 +156,7 @@ Abiertas para el equipo:
 ### Seguimientos D10
 
 - **#70:** medir la latencia sin el log temporal de pila, y por separado el heap, el mínimo de pila de la OLED y la respuesta visual. Responsable: Walther. [Revisión](https://github.com/wmrDev/agentic-iot-pet/pull/70).
-- **#71:** pendientes la saturación silenciosa de eventos, la precedencia de 413, 415 y 400 entre placa y simulador, y las pruebas de transporte inestables. Ya resueltos: el test de la ruta HTTP de eventos (#77), y el mutex de `syncAfter` y el error de `readBoot` (#76). [Revisión](https://github.com/wmrDev/agentic-iot-pet/pull/71).
+- **#71:** pendientes la saturación silenciosa de eventos, la precedencia de 413, 415 y 400 entre placa y simulador, y las pruebas de transporte inestables. Ya resueltos: el test de la ruta HTTP de eventos, en QEMU (#77), y el mutex de `syncAfter` y el error de `readBoot` (#76). [Revisión](https://github.com/wmrDev/agentic-iot-pet/pull/71).
 - **#72:** #75 ya resolvió la dirección manual y el aviso de «ocupado». Falta medir en el banco el impacto del sondeo cada 10 s. [Revisión](https://github.com/wmrDev/agentic-iot-pet/pull/72).
 - **#75:**
   - `zxing-android-embedded` sigue fuera del catálogo de versiones;
