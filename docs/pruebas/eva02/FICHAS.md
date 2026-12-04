@@ -127,7 +127,7 @@
 | ID nuevo con secuencia consumida, o ID retenido y cuerpo distinto | 409 `STALE_SEQUENCE` o `ID_CONFLICT` | | |
 | Cliente sin propiedad, o propietario con permiso vencido | 403 `NOT_OWNER` o 409 `LEASE_EXPIRED` según el caso | | |
 | Reintento exacto, retenido y con permiso vigente | ACK original, efecto único | | |
-| Reintento exacto retenido de otra época | Rechazo sin efecto; registrar `STALE_EPOCH` o `STALE_SEQUENCE` y conservar la decisión abierta | | |
+| Reintento exacto retenido de otra época | 409 `STALE_EPOCH` sin efecto, como `DeviceAuthority` (D18) | | |
 
 - **Fallo:** respuesta que revele estado a un cliente no autorizado, petición HTTP con pin incorrecto, cualquier rechazo que cambie estado u otro efecto en un reintento exacto.
 - **Observado Android (identidad):** ______ · **Evidencia:** ______ (estado de la app, HTTP y log saneado por caso).
