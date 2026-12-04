@@ -20,8 +20,8 @@ Metodología para el **DT-830B**, el único instrumento confirmado en el [invent
 La SuperMini se alimenta y da la consola por el mismo USB-C. El DT-830B va **en serie con el VBUS (5 V)** del cable, sin tocar las líneas de datos, para conservar el log serie.
 
 1. Hace falta un **adaptador USB con el VBUS accesible** (placa de prueba USB con puente o borneras en VBUS), que deje pasar D+ y D−. No figura en el inventario. **No cortar cables** del equipo para esto.
-2. Con todo desconectado: retirar el puente de VBUS del adaptador y conectar el DT-830B entre los dos extremos de VBUS. Cable rojo al borne de 10 A, negro a COM, selector en 10 A.
-3. Comprobar con el DT-830B en Ω, sin USB conectado, que no hay continuidad entre VBUS y GND del adaptador.
+2. Con todo desconectado (sin USB ni placa): cable negro a COM, **cable rojo al borne VΩmA**, selector en Ω. Comprobar que no hay continuidad entre VBUS y GND del adaptador. Con el rojo en el borne de 10 A esta comprobación no sirve.
+3. Retirar el puente de VBUS del adaptador, poner el selector en 10 A, **pasar el cable rojo al borne de 10 A** y conectar el DT-830B entre los dos extremos de VBUS.
 4. Conectar al PC (siempre el mismo puerto, anotado) y luego la placa. Si la pantalla muestra un signo menos, las puntas están invertidas: es seguro, pero se anota el valor sin signo.
 5. Nunca medir corriente en el pin de 3,3 V de la placa ni poner el DT-830B en paralelo (entre VBUS y GND) estando en una escala de corriente: es un cortocircuito.
 
@@ -55,7 +55,7 @@ Si una condición no se puede provocar con el hardware o el firmware disponibles
 
 ### Tensión bajo carga (pasada aparte)
 
-Con el adaptador nuevamente con su puente de VBUS (sin el DT-830B en serie), poner el DT-830B en **20 V de continua** entre VBUS y GND del adaptador:
+Primero desconectar el USB, retirar el DT-830B de la serie y reponer el puente de VBUS. **Antes de tocar VBUS y GND, pasar el cable rojo del borne de 10 A al borne VΩmA**: si se queda en 10 A, las puntas ponen en cortocircuito el USB del PC, sea cual sea la posición del selector. Luego poner el DT-830B en **20 V de continua** y conectarlo entre VBUS y GND del adaptador:
 
 - anotar la tensión en C1 y en C6 (o C5), leída del mismo modo con vídeo de 60 s;
 - si en la pasada de sonido hubo reinicios, anotar `reset_reason` del log.
