@@ -80,10 +80,10 @@ class LocalLogin(
         if (readValid() != null) return@withLock RegisterResult.AlreadyRegistered
         val name = username.trim()
         if (!usernamePattern.matches(name)) {
-            return@withLock RegisterResult.InvalidInput("Username must be 1-32 letters, digits, dots, dashes or underscores.")
+            return@withLock RegisterResult.InvalidInput("El usuario debe tener de 1 a 32 letras sin tilde, números, puntos, guiones o guiones bajos.")
         }
         if (password.size !in MIN_PASSWORD_CHARS..MAX_PASSWORD_CHARS) {
-            return@withLock RegisterResult.InvalidInput("Password must be $MIN_PASSWORD_CHARS-$MAX_PASSWORD_CHARS characters.")
+            return@withLock RegisterResult.InvalidInput("La contraseña debe tener entre $MIN_PASSWORD_CHARS y $MAX_PASSWORD_CHARS caracteres.")
         }
         val salt = secureRandomBytes(SALT_BYTES)
         val verifier = derive(password, salt, iterations)
