@@ -37,6 +37,8 @@ Revisión de [#16](https://github.com/wmrDev/agentic-iot-pet/issues/16) sobre `m
 
 ## 4. E08: qué cubre la batería y qué queda manual
 
+> La tabla describe `main` en `48662cb`. [#82](https://github.com/wmrDev/agentic-iot-pet/pull/82) agrega los casos que aquí se proponen; al integrarse, la batería cubre E08 salvo la identidad cambiada en cada Android.
+
 La [batería de conformidad](T03-conformidad.md) (`:simulator:conformance`) ya automatiza contra la placa cuatro casos de E08. El resto de la tabla de E08 se ejecuta a mano o requiere ampliar la batería.
 
 | Fila de E08 | Cubierto por la batería en placa | Cómo ejecutarlo hoy |
