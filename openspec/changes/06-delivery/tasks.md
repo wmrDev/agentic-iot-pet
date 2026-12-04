@@ -18,4 +18,5 @@ Para la entrega académica intermedia, [EVA_02 #30](https://github.com/wmrDev/ag
 ## 3. Corte documental C3-D del issue #30
 - [x] 3.1 Contrastar los 29 indicadores con la rúbrica y enlazar evidencia por nivel en [EVA2](../../../docs/entrega/EVA2.md).
 - [x] 3.2 Actualizar el estado y navegación del [README](../../../README.md) y preparar [E02–E09](../../../docs/pruebas/eva02/FICHAS.md) para ambos Android.
+  - 04-12: [borrador del informe](../../../docs/entrega/EVA2-informe.md) preparado sin resultados de la placa.
 - [ ] 3.3 Incorporar los resultados de banco e integración, el informe R02, la revisión cruzada, el ensayo y el paquete para Moodle.

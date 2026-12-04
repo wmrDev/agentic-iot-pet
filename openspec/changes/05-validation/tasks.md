@@ -9,6 +9,7 @@
 
 ## 2. Q02 Revisión de seguridad y fallos de integración
 - [ ] 2.1 Revisar contrato, dependencias y alcance del issue [#16](https://github.com/WaltherMoraRivera/agentic-iot-pet/issues/16).
+  - Revisión por inspección y casos de E08 unidos (#80, #82); límites H1–H4 declarados. La comprobación en placa y teléfonos sigue NO EJECUTADA.
 - [ ] 2.2 Implementar o documentar el resultado solicitado y sus pruebas pertinentes.
 - [ ] 2.3 Verificar: Probar credenciales ajenas, certificados incorrectos, mensajes antiguos, llamadas inciertas y pérdida de centro; sin secretos/audio persistentes.
 - [ ] 2.4 Adjuntar evidencia y revisión cruzada antes de cerrar.
