@@ -51,3 +51,21 @@ dependencies {
 room {
     schemaDirectory("$projectDir/schemas")
 }
+
+// Bench tool that needs the real board: kept in test sources so it never ships in the apps.
+val desktopTests = tasks.named<Test>("desktopTest") { exclude("**/BenchPairingRun.class") }
+
+tasks.register<Test>("benchPair") {
+    group = "verification"
+    description = "Pairs the bench clients with the board on USB and writes the conformance file."
+    testClassesDirs = files(desktopTests.map { it.testClassesDirs })
+    classpath = files(desktopTests.map { it.classpath })
+    include("**/BenchPairingRun.class")
+    systemProperty("pet.bench.dir", rootProject.file("simulator/local-data").absolutePath)
+    doNotTrackState("The board and its clients are external to Gradle.")
+    testLogging {
+        showStandardStreams = true
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStackTraces = false
+    }
+}

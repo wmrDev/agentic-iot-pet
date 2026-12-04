@@ -32,7 +32,7 @@ Revisión de [#16](https://github.com/wmrDev/agentic-iot-pet/issues/16) sobre `m
 | #70 | Medir la latencia sin el log temporal de pila, y aparte el heap, el mínimo de pila de la OLED y la respuesta visual | **Requiere placa.** No se puede resolver revisando código | Walther, en el banco |
 | #71 | Saturación silenciosa de eventos | **Aceptable.** `telemetry_add_event` deja de emitir al llegar a `UINT32_MAX` eventos en un arranque. A un evento por segundo serían más de 100 años, y la cola de 64 eventos ya informa la brecha con `gap`. Se recomienda cerrarlo con una nota | Decisión del equipo |
 | #71 | Precedencia de 413, 415 y 400 entre placa y simulador | **Coinciden por inspección.** Ambos comprueban primero el tipo de contenido (415), después el tamaño (413) y después el UTF-8 (415); el 400 queda para el cuerpo. `api.c` usa la longitud declarada y el simulador los bytes leídos, pero el resultado es el mismo con cuerpos completos. Falta confirmarlo con la batería en la placa | Walther, con E08 |
-| #71 | Pruebas de transporte inestables | Sin cambios en `main` que lo resuelvan. Hace falta ejecutar `:shared:desktopTest` varias veces para reproducirlo; no se hizo en esta revisión (no hay JDK en este PC) | Pendiente |
+| #71 | Pruebas de transporte inestables | No se reprodujo el 04-12 en [10 repeticiones](resultados/2026-12-04-transporte-repeticiones.md) de `:shared:desktopTest`. En la revisión del 02-12 no se había ejecutado | Sin reproducir; reabrir si reaparece |
 | #72 | Medir en el banco el impacto del sondeo cada 10 s | **Requiere placa.** Encaja con C3 de [CONSUMO.md](eva02/CONSUMO.md) (app conectada) | Walther, en el banco |
 
 ## 4. E08: qué cubre la batería y qué queda manual

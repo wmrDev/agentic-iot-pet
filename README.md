@@ -4,7 +4,7 @@ Asistente físico de escritorio con una cara en pantalla OLED, contacto táctil,
 
 Este README es la entrega de la **Evaluación 13 (EVA2) de Aplicaciones Móviles para IoT** (Aplicación Android + Hardware Microcontrolador). Según lo relatado por Walther el 26-11, el profesor aprobó adaptar la pauta con equivalencias funcionales (aún sin respaldo escrito); la correspondencia indicador por indicador está en [docs/entrega/EVA2.md](docs/entrega/EVA2.md). Entrega objetivo del proyecto: 16 de diciembre de 2026. Repositorio: https://github.com/wmrDev/agentic-iot-pet
 
-> **Corte de producto: 240b91f (PR #57–#77).** Android y Windows tienen acceso local, pantalla de conexión, emparejamiento con huella fijada, reconexión y un panel con lectura, historial, umbral, aviso manual o automático y temporizador de estudio. La app de Windows hace el alta por USB y muestra el QR. El firmware sirve HTTPS, expresión, órdenes de estudio, umbral y aviso con confirmación en el TTP223, y eventos. Room y la sincronización incremental disponen de pruebas propias. La instalación física previa corresponde a la APK inicial y los registros de placa corresponden a banco. La prueba integrada Android↔placa sigue **NO EJECUTADA**. [Matriz EVA2](docs/entrega/EVA2.md).
+> **Corte de producto: 240b91f (PR #57–#77); documentación al 04-12 (`45ecf5e`).** Android y Windows tienen acceso local, pantalla de conexión, emparejamiento con huella fijada, reconexión y un panel con lectura, historial, umbral, aviso manual o automático y temporizador de estudio. La app de Windows hace el alta por USB y muestra el QR. El firmware sirve HTTPS, expresión, órdenes de estudio, umbral y aviso con confirmación en el TTP223, y eventos. Room y la sincronización incremental disponen de pruebas propias. La instalación física previa corresponde a la APK inicial y los registros de placa corresponden a banco. La prueba integrada Android↔placa sigue **NO EJECUTADA**. [Matriz EVA2](docs/entrega/EVA2.md).
 
 ## 1. Integrantes y problema
 
@@ -140,7 +140,7 @@ El único canal serie real es el USB de diagnóstico y de aprovisionamiento inic
 
 | Medida | Dónde | Estado |
 |---|---|---|
-| Login local con PBKDF2-HMAC-SHA256 y sal | [LocalLogin](apps/shared/src/commonMain/kotlin/pet/auth/LocalLogin.kt) | Tests JVM en [#58](docs/pruebas/resultados/2026-11-29-T05-login-local.md); interfaz de acceso integrada en la app, sin probar en teléfono (E02) |
+| Login local con PBKDF2-HMAC-SHA256 y sal | [LocalLogin](apps/shared/src/commonMain/kotlin/pet/auth/LocalLogin.kt) | Tests JVM en [#58](docs/pruebas/resultados/2026-11-29-T05-login-local.md); interfaz de acceso integrada en la app, sin probar en teléfono (E02). Límite: el bloqueo tras 5 fallos se reinicia al cerrar la app (Q02 H3) |
 | Credenciales y huella protegidas y respaldo Android desactivado | [AndroidSecretStore](apps/shared/src/androidMain/kotlin/pet/security/AndroidSecretStore.kt), [WindowsSecretStore](apps/shared/src/desktopMain/kotlin/pet/security/WindowsSecretStore.kt) y [manifest](apps/androidApp/src/main/AndroidManifest.xml) | DPAPI probada en Windows; Keystore compilado, pendiente en Android. [#63](docs/pruebas/resultados/2026-11-30-t02-stores.md) |
 | HTTPS con TLS 1.2+ e identidad SPKI SHA-256 fijada | [Contrato](contracts/EMPAREJAMIENTO.md), [identidad firmware](firmware/main/identity.c) y [DeviceClient](apps/shared/src/commonMain/kotlin/pet/device/DeviceClient.kt) | Cliente probado con HTTPS loopback y rechazo antes de HTTP con pin incorrecto. [#64](docs/pruebas/resultados/2026-11-30-t03-client-sim.md) |
 | Alta con oferta de un uso, confirmación física y credencial revocable por cliente | [Contrato](contracts/EMPAREJAMIENTO.md), [pairing.c](firmware/main/pairing.c) y [PairingClient](apps/shared/src/commonMain/kotlin/pet/pairing/PairingClient.kt) | Simulación en Kotlin/QEMU; banco USB, alta, toque y revocación pendientes. [#66](docs/pruebas/resultados/2026-11-30-fw-emparejamiento.md) |
@@ -149,7 +149,9 @@ El único canal serie real es el USB de diagnóstico y de aprovisionamiento inic
 | Rangos de configuración y toque para cambios protegidos | [settings.c](firmware/main/settings.c), [pet_state.c](firmware/main/pet_state.c) y [pet_app.c](firmware/main/pet_app.c) | Órdenes por HTTPS con validación completa antes de efectos y confirmación en el TTP223, probadas en QEMU; banco y recorrido desde la app pendientes. [T04/D14](docs/pruebas/resultados/2026-11-30-t04-d14.md) · [#77](docs/pruebas/resultados/2026-12-01-fw-estudio.md) |
 | Solo intensidad relativa y exclusión de secretos de los registros | [sensors.c](firmware/main/sensors.c), [contratos](contracts/EMPAREJAMIENTO.md), [UsbProvisioner](apps/shared/src/desktopMain/kotlin/pet/provisioning/UsbProvisioner.kt) y [AGENTS.md](AGENTS.md) | Inspección de código y contrato. La contraseña Wi-Fi del alta por USB no pasa por `String` ni por registros, y se borra al enviarla ([#75](docs/pruebas/resultados/2026-12-01-usb-alta.md)). INMP441 pendiente tras el fallo de SCK en [H01](docs/pruebas/resultados/2026-11-28-H01-inmp441.md) |
 
-La revisión de seguridad [Q02 #16](https://github.com/wmrDev/agentic-iot-pet/issues/16) y las comprobaciones físicas E02 y E08 siguen pendientes.
+La [revisión de seguridad Q02](docs/pruebas/Q02-revision-seguridad.md) ([#16](https://github.com/wmrDev/agentic-iot-pet/issues/16)) se hizo por inspección de código; las comprobaciones físicas E02 y E08 siguen pendientes.
+
+**Límites conocidos con acceso físico a la placa:** la partición `pet_secure` no está cifrada, así que quien lea la flash por USB obtiene la clave TLS y la contraseña Wi-Fi (H1); sostener el sensor al arrancar permite cambiar la red por USB (H2); y el restablecimiento físico del contrato aún no existe en el firmware (H4).
 
 ## 6. Tabla de pruebas
 
