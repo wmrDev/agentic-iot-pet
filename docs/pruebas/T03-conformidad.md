@@ -23,6 +23,15 @@
 | `evictedRetryIsStale` | Tras 64 renovaciones nuevas, el reintento exacto devuelve [`409 STALE_SEQUENCE`](../../contracts/examples/reply-stale-sequence.json) y la expresión sigue en `idle`. |
 | `foreignAndRevokedCredentialsGetUniform401` | Credencial ausente, ajena al destino y revocada devuelven el mismo [`401 UNAUTHENTICATED`](../../contracts/examples/reply-unauthenticated.json) en consulta y reintento. Una orden con JSON inválido y credencial ajena al destino recibe el mismo 401, sin estado ni eco del ID. |
 | `oldEpochIsRejected` | Tras liberar y adquirir otra vez en el mismo arranque, una orden con ID y secuencia nuevos y la época anterior devuelve [`409 STALE_EPOCH`](../../contracts/examples/reply-stale-epoch.json). |
-| `restartInvalidatesLeaseAndPendingOperations` | El arranque nuevo parte sin permiso ni expresión temporal. Tras adquirir otra vez, la orden antigua retenida y la que quedó sin enviar devuelven [`409 STALE_BOOT`](../../contracts/examples/reply-stale-boot.json). |
+| `clientMismatchIsForbidden` | Una orden con el `client_id` de otro cliente devuelve `403 CLIENT_MISMATCH`, la expresión sigue en `idle` y la misma secuencia se aplica después con otro ID. |
+| `malformedBodiesAreRejectedWithoutEffect` | Clave duplicada, propiedad desconocida y `sequence` como texto devuelven `400 INVALID_MESSAGE` (`request_id` propio o `null`, D17); la expresión no cambia y la secuencia sigue libre. |
+| `oversizedAndForeignMediaAreRejectedWithoutEffect` | Un cuerpo de 1 025 bytes devuelve `413 MESSAGE_TOO_LARGE` y uno con `Content-Type: text/plain` devuelve `415 UNSUPPORTED_MEDIA_TYPE`; sin efecto y sin consumir la secuencia. |
+| `reusedIdWithOtherBodyConflicts` | Repetir un `request_id` retenido con otros parámetros devuelve `409 ID_CONFLICT` y no aplica la expresión nueva. |
+| `ownershipAndExpiryAreEnforced` | Tras liberar, una orden de la época vigente devuelve `403 NOT_OWNER`; tras dejar vencer el permiso (6,1 s sin renovar), `409 LEASE_EXPIRED`. Ninguna cambia la expresión. |
+| `exactRetryReturnsTheOriginalAck` | El reintento exacto dentro del mismo permiso devuelve el mismo ACK, idéntico byte a byte en JSON, y la secuencia siguiente se aplica. |
+| `retainedRetryFromOldEpochIsStaleEpoch` | El reintento exacto de una orden retenida de una época anterior devuelve `409 STALE_EPOCH` (D18) y no cambia la expresión. |
+| `restartInvalidatesLeaseAndPendingOperations` | El arranque nuevo parte sin permiso ni expresión temporal. Tras adquirir otra vez, la orden antigua retenida y la que quedó sin enviar devuelven [`409 STALE_BOOT`](../../contracts/examples/reply-stale-boot.json). Se ejecuta al final, porque pide el corte de alimentación. |
+
+Los once casos cubren la tabla de E08 de [FICHAS.md](eva02/FICHAS.md) salvo la identidad cambiada en cada Android, que se prueba desde la app. Contra el simulador corren con `.\gradlew.bat :simulator:test`, uno por uno y además seguidos en el orden de banco (`benchOrderRunsOnOneTarget`). Liberar el permiso no borra la expresión: los casos que exigen `idle` esperan primero a que venza la anterior.
 
 La identidad se verifica por SPKI según D12. La prueba usa credenciales de banco y envía órdenes reales de expresión y control al destino indicado. Una credencial registrada en la placa con un `client_id` distinto en el cuerpo corresponde a `403 CLIENT_MISMATCH` en el contrato v1.

@@ -22,6 +22,15 @@ class ContractV1Test {
     @Test fun foreignAndRevokedCredentialsGetUniform401() = simulate { it.foreignAndRevokedCredentialsGetUniform401() }
     @Test fun restartInvalidatesLeaseAndPendingOperations() = simulate { it.restartInvalidatesLeaseAndPendingOperations() }
     @Test fun oldEpochIsRejected() = simulate { it.oldEpochIsRejected() }
+    @Test fun clientMismatchIsForbidden() = simulate { it.clientMismatchIsForbidden() }
+    @Test fun malformedBodiesAreRejectedWithoutEffect() = simulate { it.malformedBodiesAreRejectedWithoutEffect() }
+    @Test fun oversizedAndForeignMediaAreRejectedWithoutEffect() = simulate { it.oversizedAndForeignMediaAreRejectedWithoutEffect() }
+    @Test fun reusedIdWithOtherBodyConflicts() = simulate { it.reusedIdWithOtherBodyConflicts() }
+    @Test fun ownershipAndExpiryAreEnforced() = simulate { it.ownershipAndExpiryAreEnforced() }
+    @Test fun exactRetryReturnsTheOriginalAck() = simulate { it.exactRetryReturnsTheOriginalAck() }
+    @Test fun retainedRetryFromOldEpochIsStaleEpoch() = simulate { it.retainedRetryFromOldEpochIsStaleEpoch() }
+
+    @Test fun benchOrderRunsOnOneTarget() = simulate { cases -> cases.benchOrder.forEach { it() } }
 
     @Test
     fun wrongPinStopsBeforeSendingHttp() {
