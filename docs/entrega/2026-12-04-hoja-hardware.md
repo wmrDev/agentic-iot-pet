@@ -47,7 +47,7 @@ Si el tiempo no alcanza, el recorrido de la demo es A → B → C.
 
 ## Imágenes preparadas
 
-Compiladas el 04-12 desde `main` en `45ecf5e`, con ESP-IDF v5.5.6 en Windows. Compilar no equivale a probar. Si `main` cambia o se recompila, hay que anotar el hash nuevo.
+Imágenes de firmware compiladas el 04-12 desde `main` en `45ecf5e`, con ESP-IDF v5.5.6 en Windows. La APK se recompiló desde `b4cc2b3` (acceso en español). Compilar no equivale a probar. Si `main` cambia o se recompila, hay que anotar el hash nuevo.
 
 | Imagen | SHA-256 |
 |---|---|
@@ -57,7 +57,7 @@ Compiladas el 04-12 desde `main` en `45ecf5e`, con ESP-IDF v5.5.6 en Windows. Co
 | `h01-sck` | `7e0e89ce96f13ce5ee8d78057b6f9488fbe53bc3db6485109762b37a1830e07d` |
 | `h01-mic` | `b05d57b282b392b945455ee27711e17b61ccb1fcb68fa97eee46625c583b3b3c` |
 | `h01-oled` | `15f9de908806df6d2426730a3398ac5797081349e42f423ee61d089e8820f267` |
-| `APK debug` | `eb608cb92ee4725113ad0579d05b4674837df9d56e31d8c6dea512fdf538d23e` |
+| `APK debug` (con el acceso en español) | `04638facb02606d0898ee518c1d1271a446edeadf8ad4870a25c91972139bac4` |
 
 Cargar una imagen ya compilada, desde la terminal «ESP-IDF 5.5.6», en la carpeta del proyecto de la imagen (`firmware`, `firmware\test` o `firmware\diagnostics\h01`):
 
