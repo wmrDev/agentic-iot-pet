@@ -31,13 +31,7 @@ class BenchConformanceTest {
             restart = { println("Power-cycle the bench target now. Waiting up to 120 seconds for a new boot_id.") },
         )
         try {
-            for (case in listOf(cases::evictedRetryIsStale, cases::foreignAndRevokedCredentialsGetUniform401,
-                cases::oldEpochIsRejected, cases::clientMismatchIsForbidden, cases::malformedBodiesAreRejectedWithoutEffect,
-                cases::oversizedAndForeignMediaAreRejectedWithoutEffect, cases::reusedIdWithOtherBodyConflicts,
-                cases::ownershipAndExpiryAreEnforced, cases::exactRetryReturnsTheOriginalAck,
-                cases::retainedRetryFromOldEpochIsStaleEpoch,
-                // Last: it asks for a power cycle.
-                cases::restartInvalidatesLeaseAndPendingOperations)) {
+            for (case in cases.benchOrder) {
                 println("Running ${case.name}")
                 case()
                 println("Passed ${case.name}")

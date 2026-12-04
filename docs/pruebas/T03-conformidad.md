@@ -32,6 +32,6 @@
 | `retainedRetryFromOldEpochIsStaleEpoch` | El reintento exacto de una orden retenida de una época anterior devuelve `409 STALE_EPOCH` (D18) y no cambia la expresión. |
 | `restartInvalidatesLeaseAndPendingOperations` | El arranque nuevo parte sin permiso ni expresión temporal. Tras adquirir otra vez, la orden antigua retenida y la que quedó sin enviar devuelven [`409 STALE_BOOT`](../../contracts/examples/reply-stale-boot.json). Se ejecuta al final, porque pide el corte de alimentación. |
 
-Los once casos cubren la tabla de E08 de [FICHAS.md](eva02/FICHAS.md) salvo la identidad cambiada en cada Android, que se prueba desde la app. Contra el simulador corren con `.\gradlew.bat :simulator:test`.
+Los once casos cubren la tabla de E08 de [FICHAS.md](eva02/FICHAS.md) salvo la identidad cambiada en cada Android, que se prueba desde la app. Contra el simulador corren con `.\gradlew.bat :simulator:test`, uno por uno y además seguidos en el orden de banco (`benchOrderRunsOnOneTarget`). Liberar el permiso no borra la expresión: los casos que exigen `idle` esperan primero a que venza la anterior.
 
 La identidad se verifica por SPKI según D12. La prueba usa credenciales de banco y envía órdenes reales de expresión y control al destino indicado. Una credencial registrada en la placa con un `client_id` distinto en el cuerpo corresponde a `403 CLIENT_MISMATCH` en el contrato v1.

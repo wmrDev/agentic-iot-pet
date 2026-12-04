@@ -23,6 +23,13 @@ internal class ContractV1Cases(
 ) {
     private var sequence = 0
 
+    // All cases against one target, which keeps its expression between them. Restart is last: it asks for a power cycle.
+    val benchOrder get() = listOf(::evictedRetryIsStale, ::foreignAndRevokedCredentialsGetUniform401,
+        ::oldEpochIsRejected, ::clientMismatchIsForbidden, ::malformedBodiesAreRejectedWithoutEffect,
+        ::oversizedAndForeignMediaAreRejectedWithoutEffect, ::reusedIdWithOtherBodyConflicts,
+        ::ownershipAndExpiryAreEnforced, ::exactRetryReturnsTheOriginalAck,
+        ::retainedRetryFromOldEpochIsStaleEpoch, ::restartInvalidatesLeaseAndPendingOperations)
+
     fun evictedRetryIsStale() {
         val lease = acquire()
         val original = command(lease)
@@ -97,7 +104,7 @@ internal class ContractV1Cases(
 
     // E08: a request naming another client is refused before its sequence is consumed.
     fun clientMismatchIsForbidden() {
-        val lease = acquire()
+        val lease = idleLease()
         val valid = command(lease)
         val foreign = valid.with("client_id", JsonPrimitive(UUID.randomUUID().toString()))
         rejectedWith(foreign.toString(), 403, "CLIENT_MISMATCH", foreign.getValue("request_id"))
@@ -108,7 +115,7 @@ internal class ContractV1Cases(
 
     // E08: duplicated key, unknown property and wrong type are rejected without effect or sequence use.
     fun malformedBodiesAreRejectedWithoutEffect() {
-        val lease = acquire()
+        val lease = idleLease()
         val valid = command(lease)
         val id = valid.getValue("request_id")
         val bodies = listOf(
@@ -124,7 +131,7 @@ internal class ContractV1Cases(
 
     // E08: transport rejections (size and media type) happen before the body is applied.
     fun oversizedAndForeignMediaAreRejectedWithoutEffect() {
-        val lease = acquire()
+        val lease = idleLease()
         val valid = command(lease)
         val text = valid.toString()
         val oversized = text.dropLast(1) + " ".repeat(REQUEST_LIMIT - text.length + 1) + "}"
@@ -154,7 +161,7 @@ internal class ContractV1Cases(
 
     // E08: without the lease, or with an expired one, orders are refused and change nothing.
     fun ownershipAndExpiryAreEnforced() {
-        val released = acquire()
+        val released = idleLease()
         applied(RELEASE, header(released))
         val withoutLease = command(released)
         rejectedWith(withoutLease.toString(), 403, "NOT_OWNER", withoutLease.getValue("request_id"))
@@ -269,6 +276,12 @@ internal class ContractV1Cases(
         }
     }
 
+    // An earlier case may have left its expression running: releasing the lease does not clear it.
+    private fun idleLease(): Lease {
+        wait(EXPRESSION_MS + 100)
+        return acquire()
+    }
+
     private fun expressionIs(expected: String) {
         check(state()["expression"] == JsonPrimitive(expected)) { "A rejected request changed the expression" }
     }
@@ -294,6 +307,7 @@ internal class ContractV1Cases(
         const val RELEASE = "/v1/control/release"
         const val REQUEST_LIMIT = 1024
         const val LEASE_MS = 6000L
+        const val EXPRESSION_MS = 1000L // duration_ms in command-expression.json
         val expressionExample = example("command-expression.json")
 
         fun example(file: String): JsonObject = Json.parseToJsonElement(

@@ -30,6 +30,8 @@ class ContractV1Test {
     @Test fun exactRetryReturnsTheOriginalAck() = simulate { it.exactRetryReturnsTheOriginalAck() }
     @Test fun retainedRetryFromOldEpochIsStaleEpoch() = simulate { it.retainedRetryFromOldEpochIsStaleEpoch() }
 
+    @Test fun benchOrderRunsOnOneTarget() = simulate { cases -> cases.benchOrder.forEach { it() } }
+
     @Test
     fun wrongPinStopsBeforeSendingHttp() {
         val received = AtomicBoolean()
