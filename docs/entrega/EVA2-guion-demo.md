@@ -72,7 +72,7 @@ Cada integrante explica algo **fuera de su foco**, como pide la rúbrica (indica
 
 ### 4. Corte de red y autonomía · Walther
 
-- **Mostrar:** Maximiliano corta el Wi-Fi con la placa encendida. La app indica la desconexión; la placa sigue (un toque inicia o pausa la sesión). Al volver la red, la app se reconecta y el historial muestra los eventos del corte sin duplicados.
+- **Mostrar:** Maximiliano corta el Wi-Fi con la placa encendida. La app indica la desconexión; la placa sigue (un toque inicia la sesión y un doble toque la pausa o reanuda). Al volver la red, la app se reconecta y el historial muestra los eventos del corte sin duplicados.
 - **Decir (Walther, fuera de su foco):** la autonomía de T04.
   - La sesión de estudio vive en la placa.
   - Si se reinicia con una sesión activa, queda «interrumpida» sin inventar la duración.
