@@ -129,13 +129,13 @@ private fun AccessForm(login: LocalLogin) {
     }
 
     if (recoveryRequired) {
-        Text("Local account recovery required.", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-        Text("Keep your app data and contact support before clearing it.", textAlign = TextAlign.Center)
+        Text("Se requiere recuperar la cuenta local.", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+        Text("Conserva los datos de la app y contacta a soporte antes de borrarlos.", textAlign = TextAlign.Center)
         OutlinedButton(onClick = {
             registered = null
             recoveryRequired = false
             readAttempt++
-        }) { Text("Retry reading account") }
+        }) { Text("Reintentar lectura de la cuenta") }
         return
     }
 
@@ -145,17 +145,17 @@ private fun AccessForm(login: LocalLogin) {
         return
     }
 
-    Text(if (isRegistered) "Sign in to control your pet." else "Create the local user for this app.")
+    Text(if (isRegistered) "Inicia sesión para controlar tu mascota." else "Crea el usuario local de esta app.")
     val fieldModifier = Modifier.widthIn(max = 360.dp).fillMaxWidth()
-    OutlinedTextField(username, { username = it }, fieldModifier, enabled = !busy, singleLine = true, label = { Text("User") })
+    OutlinedTextField(username, { username = it }, fieldModifier, enabled = !busy, singleLine = true, label = { Text("Usuario") })
     OutlinedTextField(
         password, { password = it }, fieldModifier, enabled = !busy, singleLine = true,
-        label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(),
+        label = { Text("Contraseña") }, visualTransformation = PasswordVisualTransformation(),
     )
     if (!isRegistered) {
         OutlinedTextField(
             confirmation, { confirmation = it }, fieldModifier, enabled = !busy, singleLine = true,
-            label = { Text("Repeat password") }, visualTransformation = PasswordVisualTransformation(),
+            label = { Text("Repite la contraseña") }, visualTransformation = PasswordVisualTransformation(),
         )
     }
     message?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
@@ -164,7 +164,7 @@ private fun AccessForm(login: LocalLogin) {
         enabled = !busy && username.isNotBlank() && password.isNotEmpty(),
         onClick = {
             if (!isRegistered && password != confirmation) {
-                message = "Passwords do not match."
+                message = "Las contraseñas no coinciden."
                 return@Button
             }
             busy = true
@@ -175,14 +175,14 @@ private fun AccessForm(login: LocalLogin) {
                     if (isRegistered) {
                         message = when (val result = login.login(username, secret)) {
                             LoginResult.Success -> null
-                            LoginResult.InvalidCredentials -> "Wrong user or password."
-                            LoginResult.NotRegistered -> "No local user exists yet.".also { registered = false }
-                            is LoginResult.Locked -> "Too many attempts. Try again in ${(result.retryAfterMs + 999) / 1000} s."
+                            LoginResult.InvalidCredentials -> "Usuario o contraseña incorrectos."
+                            LoginResult.NotRegistered -> "Todavía no existe un usuario local.".also { registered = false }
+                            is LoginResult.Locked -> "Demasiados intentos. Vuelve a probar en ${(result.retryAfterMs + 999) / 1000} s."
                         }
                     } else {
                         message = when (val result = login.register(username, secret)) {
                             RegisterResult.Success -> null
-                            RegisterResult.AlreadyRegistered -> "A local user already exists.".also { registered = true }
+                            RegisterResult.AlreadyRegistered -> "Ya existe un usuario local.".also { registered = true }
                             is RegisterResult.InvalidInput -> result.reason
                         }
                     }
@@ -191,7 +191,7 @@ private fun AccessForm(login: LocalLogin) {
                 } catch (_: CredentialRecoveryRequired) {
                     recoveryRequired = true
                 } catch (_: Exception) {
-                    message = "Local sign-in failed."
+                    message = "No se pudo completar el acceso local."
                 } finally {
                     secret.fill('\u0000')
                     password = ""
@@ -200,6 +200,6 @@ private fun AccessForm(login: LocalLogin) {
                 }
             }
         },
-    ) { Text(if (isRegistered) "Sign in" else "Create user") }
+    ) { Text(if (isRegistered) "Iniciar sesión" else "Crear usuario") }
     if (busy) CircularProgressIndicator()
 }
