@@ -4,44 +4,82 @@ Estado: **NO EJECUTADA**. Este plan fija método, condiciones y registro. Un val
 
 ## Placa
 
-### Instrumento
+Metodología para el **DT-830B**, el único instrumento confirmado en el [inventario](../../hardware/INVENTARIO.md#instrumentos) (28-11). La ejecuta Walther, que tiene el hardware (D21). Si el equipo consigue un medidor USB en línea que deje pasar datos, puede usarse en lugar del DT-830B con las mismas condiciones; se anota marca y modelo.
 
-Elegir uno y anotar marca y modelo en [DISPOSITIVOS.md](DISPOSITIVOS.md#instrumentos):
+### Lo que el DT-830B puede y no puede dar
 
-1. **Medidor USB en línea que deje pasar datos** entre el puerto del PC (o un hub USB alimentado) y la placa. No figura en el inventario: conseguirlo es una decisión del equipo, no de este plan.
-2. **DT-830B en serie** (confirmar instrumento, escala y montaje antes de medir) en la línea de 5 V mediante un adaptador USB con borneras o un cable preparado para ello. Empezar siempre por la escala mayor. En C5 y C6 (Wi-Fi y amplificador activos) usar la **escala de 10 A**, no la de mA, para no fundir el fusible de mA. No abrir el circuito en la línea de 3,3 V con la placa conectada al PC.
+- **Escalas de corriente continua:** el selector tiene 200 mA y 10 A. La de 200 mA va por el borne «mA» y tiene fusible; la de 10 A va por su propio borne. Antes de medir, leer en la carátula y en la etiqueta del equipo qué fusible y qué límite de tiempo indican para 10 A, y anotarlos.
+- **Resolución:** en 10 A la pantalla muestra centésimas de amperio, es decir, saltos de **10 mA**. Se anota como la muestra la pantalla (por ejemplo, `0.12 A` = 120 mA), sin agregar decimales que el instrumento no da.
+- **Sin retención de mínimo ni de máximo ni promedio:** la pantalla se refresca unas pocas veces por segundo. Las lecturas son valores mostrados, **no picos**: los picos de la transmisión Wi-Fi duran milisegundos y el DT-830B no los ve. Así se declara en el informe.
+- **Un solo instrumento:** no se pueden medir corriente y tensión a la vez. La tensión bajo carga se mide en una pasada aparte (ver más abajo).
 
-La SuperMini tiene un solo USB-C para alimentación y consola USB Serial/JTAG (ver la preparación común de [FICHAS.md](FICHAS.md)). Con log serie, la placa se alimenta desde el PC o un hub alimentado; con fuente externa (la fuente USB-C 5 V / 3 A está **por adquirir** según el [inventario](../../hardware/INVENTARIO.md)), la sesión va sin log y se registra aparte. Anotar en cada fila la fuente real.
+**Regla de escala:** cualquier condición con Wi-Fi o sonido se mide **solo en 10 A**. Según la hoja de datos de Espressif, la transmisión Wi-Fi del ESP32-S3 tiene picos de varios cientos de mA, que pueden fundir el fusible de la escala de 200 mA aunque la pantalla muestre menos. La escala de 200 mA se usa solo en C1, y solo si en 10 A la lectura se mantuvo en `0.10` o menos durante los 60 s. Cambiar de borne corta la alimentación: la placa se reinicia y la medición empieza de nuevo.
 
-Si no hay forma segura de medir corriente, la condición queda `NO EJECUTADA` con el motivo y se mide solo la tensión de alimentación bajo carga. Solo se registra `LIMITACIÓN ACORDADA` si existen fecha y aprobación documentadas.
+### Montaje
+
+La SuperMini se alimenta y da la consola por el mismo USB-C. El DT-830B va **en serie con el VBUS (5 V)** del cable, sin tocar las líneas de datos, para conservar el log serie.
+
+1. Hace falta un **adaptador USB con el VBUS accesible** (placa de prueba USB con puente o borneras en VBUS), que deje pasar D+ y D−. No figura en el inventario. **No cortar cables** del equipo para esto.
+2. Con todo desconectado (sin USB ni placa): cable negro a COM, **cable rojo al borne VΩmA**, selector en Ω. Comprobar que no hay continuidad entre VBUS y GND del adaptador. Con el rojo en el borne de 10 A esta comprobación no sirve.
+3. Retirar el puente de VBUS del adaptador, poner el selector en 10 A, **pasar el cable rojo al borne de 10 A** y conectar el DT-830B entre los dos extremos de VBUS.
+4. Conectar al PC (siempre el mismo puerto, anotado) y luego la placa. Si la pantalla muestra un signo menos, las puntas están invertidas: es seguro, pero se anota el valor sin signo.
+5. Nunca medir corriente en el pin de 3,3 V de la placa ni poner el DT-830B en paralelo (entre VBUS y GND) estando en una escala de corriente: es un cortocircuito.
+
+Si no hay adaptador con VBUS accesible, **E10 queda `NO EJECUTADA`** con ese motivo. No se reemplaza por una estimación.
+
+### Cómo leer: vídeo y muestreo
+
+Como el DT-830B no promedia ni retiene:
+
+1. Grabar con el iPhone 14 la pantalla del DT-830B y el monitor serie (o un reloj) en el mismo cuadro, **60 s por condición**, desde que la condición está estable.
+2. Del vídeo, tomar la lectura cada 5 s: 13 valores (de 0 a 60 s).
+3. Anotar **mínimo, máximo y mediana** de esos 13 valores, más cualquier valor fuera de lo común con su segundo.
+4. Conservar el vídeo fuera del repositorio. En el registro se cita su nombre y duración, sin rostros ni pantallas ajenas.
 
 ### Condiciones
 
-Medir cada estado al menos 60 s, con el mismo firmware y la misma fuente. Anotar mínimo, máximo y valor típico observado, en mA a la tensión medida. El mínimo y el máximo son lecturas del instrumento a su frecuencia de refresco (anotarla si el manual la indica); no son picos transitorios y no se presentan como tales.
+El firmware de producto inicia el Wi-Fi y la OLED siempre, así que no tiene un modo «sin radio» ni «sin pantalla». Las condiciones aisladas usan el **firmware de banco H01**, que no inicia la radio. Cada fila anota la imagen usada y su SHA-256.
 
-| ID | Estado | Cómo provocarlo |
-|---|---|---|
-| C1 | Reposo tras arranque, sin Wi-Fi | Firmware sin credenciales de red o con radio desactivada, si la versión lo permite |
-| C2 | Wi-Fi conectado, sin cliente | Placa en la red, app cerrada |
-| C3 | App conectada, telemetría 1/s | Sesión iniciada en Android |
-| C4 | OLED con expresión activa | `expression.set` repetido o expresión base visible |
-| C5 | Sonido en reproducción | Aviso con el MAX98357A, volumen anotado |
-| C6 | Todo simultáneo | Wi-Fi, app, OLED, sonido y micrófono activos |
+| ID | Estado | Imagen | Cómo provocarlo |
+|---|---|---|---|
+| C1 | Base: placa sin radio, solo TTP223 y LED | Banco H01, prueba *TTP223 touch and LED* | Arrancar y no tocar |
+| C2 | Wi-Fi asociado, sin cliente | Producto | Placa en la red, app cerrada. Confirmar en el log de ESP-IDF que recibió dirección IP (`sta ip:`) antes de grabar; tapar la IP en el vídeo si se ve |
+| C3 | App conectada | Producto | App abierta en el panel, con el teléfono desbloqueado |
+| C4 | OLED con imagen fija, sin radio | Banco H01, prueba *OLED border and two eyes* | Arrancar y esperar el dibujo. La diferencia con C1 estima lo que suma la OLED |
+| C5 | Sonido, sin radio | Banco H01, prueba *MAX98357A test tone*, volumen 10 % | La prueba alterna 1 s con tono y 1 s sin tono: en cada marca de 5 s, tomar la lectura del segundo con tono más cercano (el log dice `tone on`). **Solo si el MAX98357A y el parlante están confirmados** en el inventario |
+| C6 | Uso real con todo activo | Producto | App conectada, aviso manual activado (suena) y ruido ambiente normal |
 
-Si una condición no se puede provocar con el firmware disponible, dejarla `NO EJECUTADA` con el motivo.
+Si una condición no se puede provocar con el hardware o el firmware disponibles, queda `NO EJECUTADA` con el motivo. Ninguna fila se deduce restando o sumando otras.
+
+**Condiciones comparables entre filas:** mismo PC y puerto USB, mismo cable y adaptador, mismo montaje en la protoboard, temperatura ambiente anotada, y entre 2 y 5 minutos desde el arranque antes de empezar a grabar.
+
+### Tensión bajo carga (pasada aparte)
+
+Primero desconectar el USB, retirar el DT-830B de la serie y reponer el puente de VBUS. **Antes de tocar VBUS y GND, pasar el cable rojo del borne de 10 A al borne VΩmA**: si se queda en 10 A, las puntas ponen en cortocircuito el USB del PC, sea cual sea la posición del selector. Luego poner el DT-830B en **20 V de continua** y conectarlo entre VBUS y GND del adaptador:
+
+- anotar la tensión en C1 y en C6 (o C5), leída del mismo modo con vídeo de 60 s;
+- si en la pasada de sonido hubo reinicios, anotar `reset_reason` del log.
+
+Si el DT-830B no permite ver una caída breve durante el sonido, se escribe «no medida»: no se deduce de la ausencia de reinicios.
 
 ### Registro
 
-| ID | Fuente real | Escala | Tensión (V) | Corriente mín. (mA) | Corriente máx. (mA) | Típica (mA) | Duración (s) | Observaciones |
+Un registro por sesión en `docs/pruebas/resultados/AAAA-MM-DD-EVA02-E10-placa.md`, con la [plantilla](../PLANTILLA_RESULTADO.md), más esta tabla:
+
+| ID | Imagen y SHA-256 | Escala | Lecturas (13) | Mín. (mA) | Mediana (mA) | Máx. (mA) | Vídeo | Observaciones |
 |---|---|---|---|---|---|---|---|---|
-| C1 | | | | | | | | |
-| C2 | | | | | | | | |
-| C3 | | | | | | | | |
-| C4 | | | | | | | | |
+| C1 | | 10 A / 200 mA | | | | | | |
+| C2 | | 10 A | | | | | | |
+| C3 | | 10 A | | | | | | |
+| C4 | | 10 A | | | | | | |
 | C5 | | 10 A | | | | | | |
 | C6 | | 10 A | | | | | | |
 
-Anotar además cualquier reinicio (`reset_reason` en el log serie, en las sesiones con log) o caída de tensión durante el sonido: es el síntoma de alimentación insuficiente que debe revisar H01. Si el instrumento no permite observar la caída de tensión durante el sonido, anotarla como «no medida»; no se deduce de la ausencia de reinicios.
+| Tensión VBUS | C1 | C6 o C5 |
+|---|---|---|
+| Mín. / mediana / máx. (V) | | |
+
+Para el informe: los valores son corriente media aparente en la línea de 5 V, con la resolución del DT-830B y sin picos. No sirven para dimensionar una batería; para eso haría falta un instrumento con registro.
 
 <a id="telefono"></a>
 
