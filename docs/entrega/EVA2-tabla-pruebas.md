@@ -1,6 +1,6 @@
 # Tabla de pruebas para el informe EVA_02
 
-Preparada por Maximiliano para [R02 #19](https://github.com/wmrDev/agentic-iot-pet/issues/19) según el reparto D21. Sirve para copiarla al informe. Revisión de referencia: `main` en `45ecf5e` (04-12-2026). Solo cuenta evidencia que ya está en `main`; lo que está en un PR abierto se marca «en revisión».
+Preparada por Maximiliano para [R02 #19](https://github.com/wmrDev/agentic-iot-pet/issues/19) según el reparto D21. Sirve para copiarla al informe. Revisión de referencia: `main` en `180ff5d` (04-12-2026). Solo cuenta evidencia que ya está en `main`; lo que está en un PR abierto se marca «en revisión».
 
 ## Cómo leerla
 
@@ -34,14 +34,15 @@ Preparada por Maximiliano para [R02 #19](https://github.com/wmrDev/agentic-iot-p
 | Reconexión | 18, 28 | Sondeo, reintentos y dirección alternativa con el pin guardado | Test automático · simulación TLS | PASÓ | [Reconexión #72](../pruebas/resultados/2026-11-30-reconexion.md) | E09 (corte de 5 min) en ambos Android: NO EJECUTADA |
 | Autonomía de la placa | 24, 28 | Sesión, gestos, confirmación y marca de sesión sin red (T04 y D14) | Simulación QEMU | PASÓ | [T04/D14](../pruebas/resultados/2026-11-30-t04-d14.md) · [estudio #77](../pruebas/resultados/2026-12-01-fw-estudio.md) | [T04_PLACA](../pruebas/T04_PLACA.md) en la placa: NO EJECUTADA |
 | Sincronización de la réplica | 22 | Cola durable y réplica local con confirmación | Documentación · test automático | PASÓ el protocolo sintético | [D13 #61](../pruebas/resultados/2026-11-30-d13-sync-spec.md) · [#71](../pruebas/resultados/2026-11-30-sync-impl.md) | Envío por red: recorte declarado en D19 |
-| Instalación en dos Android | 8, 29 | Misma APK en INFINIX ZERO 30 (Android 14) y Galaxy S24 Ultra (Android 16) | Física, solo Android | PASÓ con la APK inicial | [E01 del 28-11](../pruebas/resultados/2026-11-28-EVA02-E01-infinix-galaxy.md) · [Galaxy](../pruebas/resultados/2026-11-26-E01-galaxy.md) | APK de entrega, API y ABI en ambos |
+| Instalación en dos Android | 8, 29 | Misma APK en INFINIX ZERO 30 (Android 14) y Galaxy S24 Ultra (Android 16) | Física, solo Android | PASÓ con la APK inicial | [E01 del 28-11](../pruebas/resultados/2026-11-28-EVA02-E01-infinix-galaxy.md) · [Galaxy](../pruebas/resultados/2026-11-26-E01-galaxy.md) | APK de entrega, API y ABI en ambos (el [Galaxy con una variante de `48662cb`](../pruebas/eva02/evidencia-sin-placa/verificacion.md) ya registra arm64-v8a) |
+| Permiso de cámara y entrada inválida | 9 | Al denegar la cámara queda la entrada manual, y un texto inválido se rechaza | Física, solo Android | PASÓ en el Galaxy (variante de `48662cb`) | [Verificación sin placa](../pruebas/eva02/evidencia-sin-placa/verificacion.md) | Concesión con un QR real; INFINIX |
 | Funciones con la placa en dos Android | 12, 29 | Login, lecturas, órdenes, rechazos y corte (E02–E09) | Integrada | NO EJECUTADA | [Fichas](../pruebas/eva02/FICHAS.md) | Todo el recorrido integrado |
 | Placa sola | 12 | Arranque y puerto USB estables con el diagnóstico | Banco | PASÓ | [T00 USB, 28-11](../pruebas/resultados/2026-11-28-T00-prueba-usb.md) | — |
 | TTP223 y LED | 12 | Toque simple, doble y sostenido; el LED sigue el contacto | Banco | PASÓ | [H01 TTP223 y LED](../pruebas/resultados/2026-11-28-H01-ttp223-led.md) | Calibrar ventanas de gestos en T04 |
 | OLED | 6, 12 | Controlador SH1106 a 100 y 400 kHz; cara parpadeando | Banco | PASÓ | [H01 OLED](../pruebas/resultados/2026-11-28-H01-oled.md) · [parpadeo](../pruebas/resultados/2026-11-28-H01-oled-parpadeo.md) | — |
 | INMP441 | 12, 27 | Nivel relativo en silencio y con palmadas | Banco | FALLÓ (sin reloj en SCK) | [H01 INMP441](../pruebas/resultados/2026-11-28-H01-inmp441.md) | Diagnóstico y repetición |
 | MAX98357A y parlante | 12 | Tono de prueba y avisos sonoros | Banco | NO EJECUTADA | [H01_BANCO](../hardware/H01_BANCO.md) | Confirmar el módulo y probar |
-| Mockup de la interfaz | 6 | Login, lecturas, umbral, aviso y estados de error | Simulación (navegador) | PASÓ (20/20) | [V01](../pruebas/resultados/2026-11-27-V01-mockup.md) | Capturas móviles y revisión docente (ind. 7) |
+| Mockup de la interfaz | 6 | Login, lecturas, umbral, aviso y estados de error | Simulación (navegador) | PASÓ (20/20) | [V01](../pruebas/resultados/2026-11-27-V01-mockup.md) | Revisión docente (ind. 7). [Capturas móviles](../pruebas/eva02/evidencia-sin-placa/verificacion.md#v01--mockup-móvil) hechas |
 | Consumo | 25 | Corriente de la placa por modo y batería de los Android | Documentación | NO EJECUTADA | [CONSUMO.md](../pruebas/eva02/CONSUMO.md) | Medición E10/E11 con el DT-830B (Walther), con la metodología ya unida ([#79](https://github.com/wmrDev/agentic-iot-pet/pull/79)) |
 | Revisión de seguridad | 14, 26, 27 | Medidas del README contrastadas con el código | Documentación (inspección) | PASÓ la inspección, con hallazgos H1–H4 declarados | [Q02](../pruebas/Q02-revision-seguridad.md) | Confirmar en la placa y los teléfonos (E02/E08) |
 
@@ -51,7 +52,7 @@ Preparada por Maximiliano para [R02 #19](https://github.com/wmrDev/agentic-iot-p
 |---|---|---|---|
 | Integrada | 0 | 0 | 1 (E02–E09) |
 | Banco | 3 | 1 (INMP441) | 1 (MAX98357A) |
-| Física, solo Android | 1 | 0 | 0 |
+| Física, solo Android | 2 | 0 | 0 |
 | Simulación o test automático | 12 | 0 | 0 |
 | CI/compilación | 1 | 0 | 0 |
 | Documentación | 2 (réplica con recorte D19; revisión Q02) | 0 | 1 (consumo) |

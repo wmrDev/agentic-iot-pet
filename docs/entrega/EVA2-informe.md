@@ -76,7 +76,7 @@ La [tabla de pruebas](EVA2-tabla-pruebas.md) separa cada fila por nivel de evide
 
 - **Probado en simulación o test automático:** contrato, login, emparejamiento, rechazos, órdenes con confirmación, historial, reconexión y autonomía.
 - **Probado en banco:** placa sola, TTP223 con LED y OLED. El INMP441 **falló** porque no llegó reloj a SCK.
-- **Probado en teléfonos sin la placa:** instalación de la APK inicial en el INFINIX ZERO 30 (Android 14) y el Galaxy S24 Ultra (Android 16, informado por el equipo sin verificar el SHA-256 instalado).
+- **Probado en teléfonos sin la placa:** instalación de la APK inicial en el INFINIX ZERO 30 (Android 14) y el Galaxy S24 Ultra (Android 16, informado por el equipo sin verificar el SHA-256 instalado). En el Galaxy se probó además, con una variante de `48662cb`, el acceso local, la cámara denegada y el rechazo de una entrada inválida ([verificación](../pruebas/eva02/evidencia-sin-placa/verificacion.md)).
 - **No ejecutado:** el recorrido integrado Android ↔ placa (E02–E09), el MAX98357A y la medición de consumo.
 
 **Pendiente de completar con la sesión de hardware** ([hoja](2026-12-04-hoja-hardware.md)): resultados E02–E12, revisión e imagen probadas, consumo por modo y capturas del recorrido real.
