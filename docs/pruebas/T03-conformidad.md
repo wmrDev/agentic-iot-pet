@@ -3,6 +3,17 @@
 **Estado contra placa: NO EJECUTADO.** Los mismos casos se ejecutan en `:simulator:test` con un servidor HTTPS en proceso sobre loopback. [Contrato v1](../../contracts/PROTOCOLO_INICIAL.md) · [Emparejamiento](../../contracts/EMPAREJAMIENTO.md) · [Issue #6](https://github.com/wmrDev/agentic-iot-pet/issues/6)
 
 1. Usa una placa de pruebas en una red local aislada, con firmware que implemente el contrato v1. Prepara un cliente autorizado dedicado, otro ya revocado en esa placa y una credencial emitida para otro destino que jamás se registró en esta placa. Conserva esas credenciales fuera de Git. Detén cualquier app que haga peticiones a la placa durante la prueba.
+Con una placa **sin clientes registrados**, la herramienta de banco prepara el paso 2 completo:
+
+- Configura el Wi-Fi desde la app de Windows («Alta por USB» → «Configurar Wi-Fi») y ciérrala para liberar el puerto.
+- Inicia la placa en modo de aprovisionamiento (sosteniendo el sensor) y ejecuta `.\gradlew.bat :shared:benchPair --console=plain`.
+- Toca el sensor cuando lo pida (dos veces). La tarea empareja un cliente de PC, crea y revoca un segundo y escribe `conformance.properties` sin mostrar credenciales.
+- Al final abre un QR de un solo uso para emparejar un Android (60 s y un tercer toque), porque el USB ya no emite ofertas.
+
+Si un toque se pierde, repite la tarea: conserva lo ya guardado. Si borras la placa, borra también el archivo. Probada solo contra la placa simulada (`pet.bench.BenchPairingTest`).
+
+Para prepararlo a mano:
+
 2. Obtén la huella SPKI SHA-256 por el canal de emparejamiento de confianza. Crea `simulator/local-data/conformance.properties`, ignorado por Git. Cada clave va en una línea `clave=valor`, sin comillas:
 
    | Clave | Valor local |
