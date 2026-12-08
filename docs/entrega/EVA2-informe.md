@@ -37,7 +37,7 @@ El INMP441 falló en la primera prueba de banco y el MAX98357A todavía no se pr
 | Actuar sobre el aviso | Aviso manual o vuelta al modo automático, con confirmación | Panel y placa | Simulación |
 | Seguir ante un corte | Modo automático en la placa y reconexión de la app | Placa y app | Test automático y simulación |
 
-Quedan fuera de esta entrega la voz, el chat con IA, la cámara y los avisos de agentes. La réplica Android → Windows tiene almacenamiento y protocolo, pero no envío por red ([D19](../equipo/DECISIONES.md)); el indicador 22 se presenta con la prueba sintética del protocolo ([#71](../pruebas/resultados/2026-11-30-sync-impl.md)).
+Quedan fuera de esta entrega la voz, el chat con IA, la cámara como sensor de la mascota y los avisos de agentes. La app sí usa la cámara del teléfono, solo para leer el QR del alta. La réplica Android → Windows tiene almacenamiento y protocolo, pero no envío por red ([D19](../equipo/DECISIONES.md)); el indicador 22 se presenta con la prueba sintética del protocolo ([#71](../pruebas/resultados/2026-11-30-sync-impl.md)).
 
 ## 3. Herramientas de desarrollo
 
@@ -49,13 +49,18 @@ Wi-Fi de la red local con HTTPS y JSON. BLE gastaría menos, pero pediría un se
 
 ## 5. Seguridad y privacidad
 
+La pauta pide seguridad según ISO 27400 con tres exigencias: credenciales sin texto plano, control de acceso y conexión o comandos protegidos. Se agregan los permisos de Android y la privacidad, que también evalúa la rúbrica (indicadores 9 y 27).
+
 | Exigencia de la pauta | Medida |
 |---|---|
 | Credenciales sin texto plano | Contraseña como verificador PBKDF2-HMAC-SHA256 con sal; secretos de la app en Keystore (Android) o DPAPI (Windows); la placa guarda solo el SHA-256 de cada credencial |
 | Control de acceso | Oferta de un uso, toque físico, credencial revocable por cliente (máximo 4) y un solo controlador a la vez con permiso que vence |
 | Conexión protegida | TLS 1.2 o superior con huella SHA-256 de la clave fijada; con otra huella no se envía nada |
 | Comandos protegidos | Época, secuencia e idempotencia; validación estricta antes de cualquier efecto; toque para cambiar umbral o aviso |
+| Permisos de Android | Solo `INTERNET` para el HTTPS local y `CAMERA` pedida al tocar «Escanear», con pegado manual del código si se deniega |
 | Privacidad | Solo intensidad relativa: no se guarda ni se transmite audio; respaldo de Android desactivado |
+
+**Por qué login local y no SQLite remoto, Firebase o una API:** la pauta permite cualquiera, justificándolo. El Pet tiene que funcionar sin Internet y el proyecto no agrega servicios propios en la nube, así que el usuario y su verificador PBKDF2 viven en el propio equipo ([diseño, sección 8](../superpowers/specs/2026-11-17-diseno-software.md)).
 
 Ubicación de cada medida en el código: [README, sección 5](../../README.md#5-medidas-de-seguridad). La [revisión Q02](../pruebas/Q02-revision-seguridad.md) contrastó esas medidas por inspección, sin placa ni teléfono.
 
@@ -76,8 +81,8 @@ La [tabla de pruebas](EVA2-tabla-pruebas.md) separa cada fila por nivel de evide
 
 - **Probado en simulación o test automático:** contrato, login, emparejamiento, rechazos, órdenes con confirmación, historial, reconexión y autonomía.
 - **Probado en banco:** placa sola, TTP223 con LED y OLED. El INMP441 **falló** porque no llegó reloj a SCK.
-- **Probado en teléfonos sin la placa:** instalación de la APK inicial en el INFINIX ZERO 30 (Android 14) y el Galaxy S24 Ultra (Android 16, informado por el equipo sin verificar el SHA-256 instalado). En el Galaxy se probó además, con una variante de `48662cb`, el acceso local, la cámara denegada y el rechazo de una entrada inválida ([verificación](../pruebas/eva02/evidencia-sin-placa/verificacion.md)).
-- **No ejecutado:** el recorrido integrado Android ↔ placa (E02–E09), el MAX98357A y la medición de consumo.
+- **Probado en teléfonos sin la placa:** instalación de la APK inicial en el INFINIX ZERO 30 (Android 14) y el Galaxy S24 Ultra (Android 16, informado por el equipo sin verificar el SHA-256 instalado). En el Galaxy (SM-S928B, Android 16, arm64-v8a, comprobado por ADB con el SHA-256 de lo instalado) se probó además, con una variante de `48662cb`, el acceso local, la cámara denegada y el rechazo de una entrada inválida ([verificación](../pruebas/eva02/evidencia-sin-placa/verificacion.md)).
+- **No ejecutado:** el recorrido integrado Android ↔ placa (E02–E09), el MAX98357A y la medición de consumo. La [metodología de consumo](../pruebas/eva02/CONSUMO.md) con el DT-830B está lista para la sesión de hardware.
 
 **Pendiente de completar con la sesión de hardware** ([hoja](2026-12-04-hoja-hardware.md)): resultados E02–E12, revisión e imagen probadas, consumo por modo y capturas del recorrido real.
 
