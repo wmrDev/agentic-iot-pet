@@ -35,7 +35,7 @@ Preparada por Maximiliano para [R02 #19](https://github.com/wmrDev/agentic-iot-p
 | Autonomía de la placa | 24, 28 | Sesión, gestos, confirmación y marca de sesión sin red (T04 y D14) | Simulación QEMU | PASÓ | [T04/D14](../pruebas/resultados/2026-11-30-t04-d14.md) · [estudio #77](../pruebas/resultados/2026-12-01-fw-estudio.md) | En la placa: ver las tres filas siguientes (T04 del 11-12) |
 | Tests Unity en la placa | 12, 24 | Los 105 tests de lógica local corren en la ESP32-S3 real | Banco | PASÓ EN HARDWARE (5 grupos, 0 fallos), en revisión (PR #89) | [T04 en placa, 11-12](../pruebas/resultados/2026-12-11-T04-placa.md) | — |
 | Gestos y sesión en la placa | 12, 24, 28 | Toque, doble toque, mantener y toque intermedio; fin de sesión a los 25 min, sin cliente de red | Banco | PASÓ EN HARDWARE (sin sonido: no hay parlante), en revisión (PR #89) | [T04 en placa, 11-12](../pruebas/resultados/2026-12-11-T04-placa.md) | D14, confirmación de 15 s y calibración |
-| Reinicio con sesión activa | 24, 28 | Tras RESET la sesión queda `interrupted` (`phase=4`) | Banco | FALLÓ (no aparece `interrupted`; en QEMU pasa), en revisión (PR #89) | [T04 en placa, 11-12](../pruebas/resultados/2026-12-11-T04-placa.md) | Reproducir registrando la marca de sesión |
+| Reinicio con sesión activa | 24, 28 | Tras RESET la sesión queda `interrupted` (`phase=4`) | Banco | NO EJECUTADA: dos intentos sin observación válida (el USB pierde el log de arranque tras el RESET), en revisión (PR #89) | [T04 en placa, 11-12](../pruebas/resultados/2026-12-11-T04-placa.md) | Observarlo con UART externo o por red |
 | Enlace de red con la placa | 12, 18 | La placa responde por HTTPS desde el PC y el teléfono | Banco | FALLÓ el 11-12: asocia y recibe IP, pero no responde a ping ni al 443 (hotspot del INFINIX y router); causa sin determinar, en revisión (PR #89) | [Registro 11-12](../pruebas/resultados/2026-12-11-red-placa-bloqueada.md) | Repetir en otra red o con otro teléfono |
 | Sincronización de la réplica | 22 | Cola durable y réplica local con confirmación | Documentación · test automático | PASÓ el protocolo sintético | [D13 #61](../pruebas/resultados/2026-11-30-d13-sync-spec.md) · [#71](../pruebas/resultados/2026-11-30-sync-impl.md) | Envío por red: recorte declarado en D19 |
 | Instalación en dos Android | 8, 29 | Misma APK en INFINIX ZERO 30 (Android 14) y Galaxy S24 Ultra (Android 16) | Física, solo Android | PASÓ con la APK inicial | [E01 del 28-11](../pruebas/resultados/2026-11-28-EVA02-E01-infinix-galaxy.md) · [Galaxy](../pruebas/resultados/2026-11-26-E01-galaxy.md) | APK de entrega, API y ABI en ambos (el [Galaxy con una variante de `48662cb`](../pruebas/eva02/evidencia-sin-placa/verificacion.md) ya registra arm64-v8a) |
@@ -55,7 +55,7 @@ Preparada por Maximiliano para [R02 #19](https://github.com/wmrDev/agentic-iot-p
 | Nivel | Filas que pasaron | Filas que fallaron | Sin ejecutar |
 |---|---|---|---|
 | Integrada | 0 fichas formales; 1 recorrido parcial en revisión (PR #88) | 0 | 1 (E02–E09) |
-| Banco | 5 (placa sola, TTP223/LED, OLED el 28-11, Unity y gestos del 11-12, en revisión) | 3 (INMP441, reinicio con sesión, enlace de red) | 1 (MAX98357A) |
+| Banco | 5 (placa sola, TTP223/LED, OLED el 28-11, Unity y gestos del 11-12, en revisión) | 2 (INMP441, enlace de red) | 2 (MAX98357A, reinicio con sesión) |
 | Física, solo Android | 2 | 0 | 0 |
 | Simulación o test automático | 12 | 0 | 0 |
 | CI/compilación | 1 | 0 | 0 |
@@ -67,7 +67,7 @@ Cada fila que tenga pendiente con la placa se actualiza cuando Walther suba el r
 
 - **Qué se puede afirmar:** la lógica del contrato, la seguridad del enlace y la autonomía están implementadas y probadas en simulación y QEMU, y los componentes TTP223, LED y OLED funcionan en el banco.
 - **Qué se añadió el 09 y el 11-12 (en revisión):** emparejamiento, aviso manual con toque y sesión de estudio probados con la placa y un Galaxy S24 Ultra; tests Unity y gestos probados en la placa; fin de sesión a los 25 min.
-- **Qué no se puede afirmar todavía:** el recorrido formal E02–E09, nada con el INFINIX, el consumo, el micrófono ni el sonido. El reinicio con sesión activa falló en la placa y el enlace de red del 11-12 quedó bloqueado.
+- **Qué no se puede afirmar todavía:** el recorrido formal E02–E09, nada con el INFINIX, el consumo, el micrófono ni el sonido. El reinicio con sesión activa no se pudo observar en la placa y el enlace de red del 11-12 quedó bloqueado.
 - **Límites a declarar:**
   - la réplica sin envío por red (D19);
   - la partición de la placa sin cifrar ante acceso físico (Q02 H1);
