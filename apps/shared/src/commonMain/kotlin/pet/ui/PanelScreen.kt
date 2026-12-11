@@ -1,19 +1,32 @@
 package pet.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -22,154 +35,386 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import pet.device.DeviceFailure
 import pet.history.EventKind
+import pet.history.HistoryEvent
 import pet.panel.PanelFeedback
 import pet.panel.PanelPresenter
 import pet.panel.PanelViewState
 import pet.protocol.AlertMode
 import pet.protocol.ErrorCode
-import pet.protocol.Expression
 import pet.protocol.PanelAction
 import pet.protocol.StudyPhase
-import kotlin.math.roundToInt
+import pet.ui.theme.ConfirmOnPetBanner
+import pet.ui.theme.EmptyState
+import pet.ui.theme.ErrorState
+import pet.ui.theme.FeedbackBanner
+import pet.ui.theme.PetCard
+import pet.ui.theme.PetGlyph
+import pet.ui.theme.PetIcon
+import pet.ui.theme.PetLinkStatus
+import pet.ui.theme.PetSection
+import pet.ui.theme.PetTheme
+import pet.ui.theme.PetTone
+import pet.ui.theme.PrimaryButtonModifier
+import pet.ui.theme.SoundMeter
+import pet.ui.theme.StatusChip
+import pet.ui.theme.StudyTimerRing
+import pet.ui.theme.clockText
+import pet.ui.theme.toMood
+
+/** Pestañas de la navegación inferior del panel. */
+enum class PanelTab(val label: String, val glyph: PetGlyph) {
+    HOME("Inicio", PetGlyph.HOME),
+    STUDY("Estudio", PetGlyph.TIMER),
+    HISTORY("Historial", PetGlyph.HISTORY),
+    CONNECTION("Conexión", PetGlyph.LINK),
+}
+
+/**
+ * Envoltorio con estado: conecta [PanelPresenter] con [PanelContent]. No agrega lógica;
+ * cada acción llama al mismo método del presentador que llamaba la pantalla anterior.
+ */
+@Composable
+internal fun PanelScreen(
+    presenter: PanelPresenter,
+    online: Boolean,
+    tab: PanelTab,
+    onTabChange: (PanelTab) -> Unit,
+    onLogout: () -> Unit,
+    connectionTab: @Composable () -> Unit,
+) {
+    val view by presenter.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    PanelContent(
+        view = view,
+        online = online,
+        tab = tab,
+        onTabChange = onTabChange,
+        onAction = { action -> scope.launch { presenter.act(action) } },
+        onStartStudy = { minutes -> scope.launch { presenter.startStudy(minutes) } },
+        onSetThreshold = { value -> scope.launch { presenter.setThreshold(value) } },
+        onLogout = onLogout,
+        connectionTab = connectionTab,
+    )
+}
+
+/**
+ * Panel sin estado de negocio: todo sale de [view] y [online]. Solo recuerda el texto que
+ * se escribe en los campos. Es lo que muestra la galería de estados.
+ */
+@Composable
+fun PanelContent(
+    view: PanelViewState,
+    online: Boolean,
+    tab: PanelTab,
+    onTabChange: (PanelTab) -> Unit,
+    onAction: (PanelAction) -> Unit,
+    onStartStudy: (String) -> Unit,
+    onSetThreshold: (String) -> Unit,
+    onLogout: (() -> Unit)? = null,
+    connectionTab: @Composable () -> Unit = {},
+) {
+    val status = panelLinkStatus(view, online)
+    Scaffold(
+        topBar = { PanelHeader(status, onLogout) },
+        bottomBar = {
+            NavigationBar {
+                for (item in PanelTab.entries) {
+                    NavigationBarItem(
+                        selected = item == tab,
+                        onClick = { onTabChange(item) },
+                        icon = { PetIcon(item.glyph, contentDescription = null) },
+                        // Con texto al 200 % la etiqueta se corta, pero el lector la lee completa.
+                        label = { Text(item.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        PanelBody(view, online, tab, padding, onAction, onStartStudy, onSetThreshold, connectionTab)
+    }
+}
+
+@Composable
+private fun PanelHeader(status: PetLinkStatus, onLogout: (() -> Unit)?) {
+    val spacing = PetTheme.spacing
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(start = spacing.lg, end = spacing.xs, top = spacing.sm, bottom = spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            Text(
+                "Pet IoT",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            StatusChip(status)
+            if (onLogout != null) {
+                IconButton(onClick = onLogout) { PetIcon(PetGlyph.LOGOUT, contentDescription = "Cerrar sesión") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PanelBody(
+    view: PanelViewState,
+    online: Boolean,
+    tab: PanelTab,
+    padding: PaddingValues,
+    onAction: (PanelAction) -> Unit,
+    onStartStudy: (String) -> Unit,
+    onSetThreshold: (String) -> Unit,
+    connectionTab: @Composable () -> Unit,
+) {
+    val spacing = PetTheme.spacing
+    Column(
+        Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+            .padding(horizontal = spacing.lg, vertical = spacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(spacing.lg),
+    ) {
+        // Avisos arriba en todas las pestañas: la respuesta a una orden se ve desde cualquiera.
+        PanelNotices(view)
+        when (tab) {
+            PanelTab.HOME -> HomeTab(view, online, onAction, onSetThreshold)
+            PanelTab.STUDY -> StudyTab(view, online, onAction, onStartStudy)
+            PanelTab.HISTORY -> HistoryTab(view)
+            PanelTab.CONNECTION -> Column(
+                Modifier.widthIn(max = spacing.contentMaxWidth).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(spacing.md),
+            ) { connectionTab() }
+        }
+    }
+}
+
+@Composable
+private fun PanelNotices(view: PanelViewState) {
+    val text = view.feedbackText()
+    if (text != null) {
+        if (view.feedback == PanelFeedback.WAITING_FOR_TOUCH) ConfirmOnPetBanner(text)
+        else FeedbackBanner(text, view.feedbackTone())
+    }
+    if (view.releaseUnconfirmed) {
+        FeedbackBanner("No se confirmó la liberación del permiso. El permiso vence en la mascota.", PetTone.WARNING)
+    }
+}
+
+/** Habilita las órdenes solo con enlace, datos del panel y sin otra orden en curso (igual que antes). */
+internal fun PanelViewState.controlsEnabled(online: Boolean): Boolean =
+    online && snapshot?.study != null && readingError == null && !busy
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PanelScreen(presenter: PanelPresenter, online: Boolean) {
-    val view by presenter.state.collectAsState()
-    val scope = rememberCoroutineScope()
+private fun HomeTab(
+    view: PanelViewState,
+    online: Boolean,
+    onAction: (PanelAction) -> Unit,
+    onSetThreshold: (String) -> Unit,
+) {
+    val spacing = PetTheme.spacing
     val snapshot = view.snapshot
-    val study = snapshot?.study
-    val enabled = online && study != null && view.readingError == null && !view.busy
-    var threshold by remember(presenter) { mutableStateOf("") }
-    var duration by remember(presenter) { mutableStateOf("25") }
+    val enabled = view.controlsEnabled(online)
+    var threshold by remember { mutableStateOf("") }
 
-    view.feedbackText()?.let {
-        Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    PetCard(
+        mood = snapshot?.expression?.toMood(),
+        status = panelLinkStatus(view, online),
+        caption = panelStatusText(view, online),
+    )
+    if (snapshot == null && online && view.readingError == null) {
+        LinearProgressIndicator(Modifier.widthIn(max = spacing.contentMaxWidth).fillMaxWidth())
     }
-    if (view.releaseUnconfirmed) Text("No se confirmó la liberación del permiso. El permiso vence en la mascota.")
+    if (snapshot != null && snapshot.study == null) {
+        FeedbackBanner("Esta versión de la mascota aún no informa los controles del panel.", PetTone.INFO)
+    }
 
-    ScrollableContent {
-        PanelCard("Estado de la mascota") {
-            Text(when {
-                view.readingError == DeviceFailure.TLS_IDENTITY -> "La identidad de la mascota cambió."
-                !online || view.readingError == DeviceFailure.TRANSPORT -> "Sin conexión · últimos datos disponibles"
-                view.readingError != null -> "No se pudo verificar el estado de la mascota."
-                snapshot == null -> "Consultando el estado de la mascota…"
-                else -> "Conectada · identidad verificada"
-            })
-            if (snapshot == null && online && view.readingError == null) LinearProgressIndicator()
-            snapshot?.let {
-                Text("Expresión · ${it.expression.label()}")
-                val level = it.soundLevel
-                if (level == null) Text("Nivel de sonido relativo · sin lectura")
-                else {
-                    Text("Nivel de sonido relativo · ${(level * 100).roundToInt()} %")
-                    LinearProgressIndicator(progress = { level.toFloat() }, modifier = Modifier.fillMaxWidth())
-                }
-                it.soundThreshold?.let { threshold -> Text("Umbral activo · ${(threshold * 100).roundToInt()} %") }
-                Text("Modo de aviso · ${when (it.alertMode) {
-                    AlertMode.AUTO -> "automático"
-                    AlertMode.MANUAL -> "manual"
-                    null -> "sin datos"
-                }}")
-                if (study == null) Text("Esta versión de la mascota aún no informa los controles del panel.")
-            }
+    PetSection("Sonido y avisos") {
+        if (snapshot != null) SoundMeter(snapshot.soundLevel, snapshot.soundThreshold)
+        Text("Modo de aviso: ${alertModeText(snapshot?.alertMode)}", style = MaterialTheme.typography.bodyLarge)
+        HorizontalDivider()
+        OutlinedTextField(
+            value = threshold,
+            onValueChange = { threshold = it.take(16) },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
+            singleLine = true,
+            label = { Text("Umbral relativo (> 0 y ≤ 1)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            isError = view.feedback == PanelFeedback.INVALID_THRESHOLD,
+        )
+        Button(enabled = enabled, onClick = { onSetThreshold(threshold) }, modifier = PrimaryButtonModifier) {
+            Text("Cambiar umbral")
         }
-
-        PanelCard("Temporizador de estudio") {
-            Text(study?.phase?.label() ?: "Sin datos de la sesión")
-            if (study != null && study.targetMs > 0) {
-                Text("${clock(study.elapsedMs)} / ${clock(study.targetMs)}")
-                LinearProgressIndicator(
-                    progress = { study.elapsedMs.toFloat() / study.targetMs },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            when (study?.phase) {
-                StudyPhase.RUNNING, StudyPhase.PAUSED -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (study.phase == StudyPhase.RUNNING) {
-                        Button(enabled = enabled, onClick = { scope.launch { presenter.act(PanelAction.PauseStudy) } }) {
-                            Text("Pausar")
-                        }
-                    } else {
-                        Button(enabled = enabled, onClick = { scope.launch { presenter.act(PanelAction.ResumeStudy) } }) {
-                            Text("Reanudar")
-                        }
-                    }
-                    OutlinedButton(enabled = enabled, onClick = { scope.launch { presenter.act(PanelAction.FinishStudy) } }) {
-                        Text("Terminar")
-                    }
-                }
-                else -> {
-                    OutlinedTextField(
-                        duration, { duration = it.take(3) }, enabled = enabled, singleLine = true,
-                        label = { Text("Duración (1–120 minutos)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        isError = view.feedback == PanelFeedback.INVALID_DURATION,
-                    )
-                    Button(enabled = enabled, onClick = { scope.launch { presenter.startStudy(duration) } }) {
-                        Text("Iniciar estudio")
-                    }
-                }
-            }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.sm), verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+            OutlinedButton(
+                enabled = enabled && snapshot?.alertMode == AlertMode.AUTO,
+                onClick = { onAction(PanelAction.SetAlert(AlertMode.MANUAL)) },
+                modifier = Modifier.heightIn(min = spacing.touchTarget),
+            ) { Text("Activar aviso manual") }
+            OutlinedButton(
+                enabled = enabled && snapshot?.alertMode == AlertMode.MANUAL,
+                onClick = { onAction(PanelAction.SetAlert(AlertMode.AUTO)) },
+                modifier = Modifier.heightIn(min = spacing.touchTarget),
+            ) { Text("Volver a automático") }
         }
+        Text(
+            "Cambiar el umbral o el aviso pide un toque en el sensor de la mascota.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
 
-        PanelCard("Umbral y avisos") {
-            OutlinedTextField(
-                threshold, { threshold = it.take(16) }, enabled = enabled, singleLine = true,
-                label = { Text("Umbral relativo (> 0 y ≤ 1)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                isError = view.feedback == PanelFeedback.INVALID_THRESHOLD,
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StudyTab(
+    view: PanelViewState,
+    online: Boolean,
+    onAction: (PanelAction) -> Unit,
+    onStartStudy: (String) -> Unit,
+) {
+    val spacing = PetTheme.spacing
+    val study = view.snapshot?.study
+    val enabled = view.controlsEnabled(online)
+    var duration by remember { mutableStateOf("25") }
+
+    PetSection("Temporizador de estudio") {
+        when {
+            study == null -> EmptyState(
+                "Sin datos de la sesión",
+                if (online) "La mascota todavía no informa el temporizador." else "Sin conexión con la mascota.",
+                glyph = PetGlyph.TIMER,
             )
-            Button(enabled = enabled, onClick = { scope.launch { presenter.setThreshold(threshold) } }) {
-                Text("Cambiar umbral")
+            study.targetMs > 0 -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                StudyTimerRing(study.elapsedMs, study.targetMs, study.phase.label())
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    enabled = enabled && snapshot?.alertMode == AlertMode.AUTO,
-                    onClick = { scope.launch { presenter.act(PanelAction.SetAlert(AlertMode.MANUAL)) } },
-                ) { Text("Activar aviso manual") }
-                OutlinedButton(
-                    enabled = enabled && snapshot?.alertMode == AlertMode.MANUAL,
-                    onClick = { scope.launch { presenter.act(PanelAction.SetAlert(AlertMode.AUTO)) } },
-                ) { Text("Volver a automático") }
-            }
+            else -> EmptyState(study.phase.label(), "Elige la duración e inicia una sesión.", glyph = PetGlyph.TIMER)
         }
-
-        PanelCard("Historial · últimos eventos por arranque") {
-            if (view.historyError) Text("No se pudo actualizar el historial.")
-            if (view.history.none { it.events.isNotEmpty() || it.gaps.isNotEmpty() }) Text("Aún no hay eventos guardados.")
-            for ((index, boot) in view.history.withIndex()) {
-                if (index > 0) Text("Arranque anterior", style = MaterialTheme.typography.titleSmall)
-                for (gap in boot.gaps) {
-                    Text("Brecha de historial · faltan los eventos ${gap.firstMissing} a ${gap.lastMissing}")
+        if (study != null && (study.phase == StudyPhase.RUNNING || study.phase == StudyPhase.PAUSED)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                if (study.phase == StudyPhase.RUNNING) {
+                    Button(
+                        enabled = enabled,
+                        onClick = { onAction(PanelAction.PauseStudy) },
+                        modifier = Modifier.heightIn(min = spacing.touchTarget),
+                    ) {
+                        PetIcon(PetGlyph.PAUSE, contentDescription = null, size = 18.dp)
+                        Text("Pausar", Modifier.padding(start = spacing.sm))
+                    }
+                } else {
+                    Button(
+                        enabled = enabled,
+                        onClick = { onAction(PanelAction.ResumeStudy) },
+                        modifier = Modifier.heightIn(min = spacing.touchTarget),
+                    ) { Text("Reanudar") }
                 }
-                for (event in boot.events) Text("${clock(event.uptimeMs)} · ${event.kind.label(event.value)}")
+                OutlinedButton(
+                    enabled = enabled,
+                    onClick = { onAction(PanelAction.FinishStudy) },
+                    modifier = Modifier.heightIn(min = spacing.touchTarget),
+                ) { Text("Terminar") }
+            }
+        } else {
+            OutlinedTextField(
+                value = duration,
+                onValueChange = { duration = it.take(3) },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = enabled,
+                singleLine = true,
+                label = { Text("Duración (1–120 minutos)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = view.feedback == PanelFeedback.INVALID_DURATION,
+            )
+            Button(enabled = enabled, onClick = { onStartStudy(duration) }, modifier = PrimaryButtonModifier) {
+                Text("Iniciar estudio")
             }
         }
     }
 }
 
 @Composable
-private fun PanelCard(title: String, content: @Composable () -> Unit) {
-    Card(modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            content()
+private fun HistoryTab(view: PanelViewState) {
+    val spacing = PetTheme.spacing
+    PetSection("Historial por arranque") {
+        if (view.historyError) {
+            ErrorState("No se pudo actualizar el historial.", "Se muestran los últimos eventos guardados en esta app.")
+        }
+        if (view.history.none { it.events.isNotEmpty() || it.gaps.isNotEmpty() }) {
+            EmptyState("Aún no hay eventos guardados.", "Los toques, avisos y sesiones de estudio aparecen aquí.")
+        } else {
+            for ((index, boot) in view.history.withIndex()) {
+                Text(
+                    if (index == 0) "Arranque actual" else "Arranque anterior",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.semantics { heading() },
+                )
+                for (gap in boot.gaps) {
+                    FeedbackBanner(
+                        "Brecha de historial: faltan los eventos ${gap.firstMissing} a ${gap.lastMissing}",
+                        PetTone.WARNING,
+                    )
+                }
+                for (event in boot.events) HistoryRow(event)
+                if (index < view.history.lastIndex) HorizontalDivider(Modifier.padding(vertical = spacing.xs))
+            }
         }
     }
 }
 
-private fun PanelViewState.feedbackText(): String? = when (feedback) {
+@Composable
+private fun HistoryRow(event: HistoryEvent) {
+    val spacing = PetTheme.spacing
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = spacing.touchTarget).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.md),
+    ) {
+        PetIcon(event.kind.glyph(), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(event.kind.label(event.value), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(clockText(event.uptimeMs), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Resume el enlace para el chip, con el mismo orden de prioridad que el texto de estado anterior. */
+internal fun panelLinkStatus(view: PanelViewState, online: Boolean): PetLinkStatus = when {
+    view.readingError == DeviceFailure.TLS_IDENTITY -> PetLinkStatus.IDENTITY_CHANGED
+    !online || view.readingError == DeviceFailure.TRANSPORT -> PetLinkStatus.OFFLINE
+    view.readingError != null -> PetLinkStatus.ERROR
+    view.snapshot == null -> PetLinkStatus.CHECKING
+    else -> PetLinkStatus.CONNECTED
+}
+
+/** Frase completa bajo la mascota: los mismos textos de la versión anterior. */
+internal fun panelStatusText(view: PanelViewState, online: Boolean): String = when (panelLinkStatus(view, online)) {
+    PetLinkStatus.IDENTITY_CHANGED -> "La identidad de la mascota cambió."
+    PetLinkStatus.OFFLINE -> "Sin conexión · últimos datos disponibles"
+    PetLinkStatus.ERROR -> "No se pudo verificar el estado de la mascota."
+    PetLinkStatus.CHECKING -> "Consultando el estado de la mascota…"
+    PetLinkStatus.CONNECTED, PetLinkStatus.UNPAIRED -> "Conectada · identidad verificada"
+}
+
+internal fun alertModeText(mode: AlertMode?): String = when (mode) {
+    AlertMode.AUTO -> "automático"
+    AlertMode.MANUAL -> "manual"
+    null -> "sin datos"
+}
+
+internal fun PanelViewState.feedbackText(): String? = when (feedback) {
     PanelFeedback.SENDING -> "Enviando orden…"
     PanelFeedback.INVALID_THRESHOLD -> "Ingresa un umbral mayor que 0 y menor o igual a 1."
     PanelFeedback.INVALID_DURATION -> "Ingresa una duración entera de 1 a 120 minutos."
@@ -195,10 +440,16 @@ private fun PanelViewState.feedbackText(): String? = when (feedback) {
     null -> null
 }
 
-private fun clock(milliseconds: Long): String =
-    "${milliseconds / 60_000}:${(milliseconds / 1_000 % 60).toString().padStart(2, '0')}"
+/** Tono del aviso de una orden: éxito, espera, advertencia o error. */
+internal fun PanelViewState.feedbackTone(): PetTone = when (feedback) {
+    PanelFeedback.APPLIED -> PetTone.SUCCESS
+    PanelFeedback.SENDING, PanelFeedback.WAITING_FOR_TOUCH -> PetTone.INFO
+    PanelFeedback.CANCELLED, PanelFeedback.UNCONFIRMED -> PetTone.WARNING
+    PanelFeedback.INVALID_THRESHOLD, PanelFeedback.INVALID_DURATION, PanelFeedback.REJECTED -> PetTone.DANGER
+    null -> PetTone.NEUTRAL
+}
 
-private fun StudyPhase.label() = when (this) {
+internal fun StudyPhase.label(): String = when (this) {
     StudyPhase.IDLE -> "Sin sesión"
     StudyPhase.RUNNING -> "En curso"
     StudyPhase.PAUSED -> "En pausa"
@@ -206,18 +457,19 @@ private fun StudyPhase.label() = when (this) {
     StudyPhase.INTERRUPTED -> "Interrumpida"
 }
 
-private fun Expression.label() = when (this) {
-    Expression.IDLE -> "En reposo"
-    Expression.HAPPY -> "Contenta"
-    Expression.THINKING -> "Pensando"
-    Expression.ALERT -> "Aviso"
-}
-
-private fun EventKind.label(value: Long) = when (this) {
+internal fun EventKind.label(value: Long): String = when (this) {
     EventKind.TOUCH -> "Toque"
     EventKind.SOUND_REACTION -> "Reacción al sonido"
     EventKind.STUDY_CHANGED -> "Estudio · ${StudyPhase.entries.getOrNull(value.toInt())?.label() ?: "cambio de fase"}"
     EventKind.CONFIRMATION -> "Confirmación física"
     EventKind.CONFIG_CHANGED -> "Configuración cambiada"
     EventKind.ALERT_CHANGED -> if (value == 1L) "Aviso manual" else "Aviso automático"
+}
+
+private fun EventKind.glyph(): PetGlyph = when (this) {
+    EventKind.TOUCH, EventKind.CONFIRMATION -> PetGlyph.TOUCH
+    EventKind.SOUND_REACTION -> PetGlyph.SOUND
+    EventKind.STUDY_CHANGED -> PetGlyph.TIMER
+    EventKind.CONFIG_CHANGED -> PetGlyph.CHECK
+    EventKind.ALERT_CHANGED -> PetGlyph.WARNING
 }
