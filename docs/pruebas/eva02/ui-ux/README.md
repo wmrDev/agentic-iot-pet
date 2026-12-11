@@ -184,16 +184,42 @@ En el teléfono se usó un usuario local ficticio creado solo para estas pruebas
 - Fecha, hora y responsable: 11 de diciembre de 2026, Winderson con asistencia de Claude.
 - Revisor: Walther (pendiente).
 - Commit o revisión exacta: rama `ui-ux-eva2`.
-- Entorno: no ejecutada.
-- Hardware, sistema operativo y versiones: Galaxy S24 Ultra (TalkBack instalado, desactivado).
-- Condiciones iniciales, red, alimentación y permisos: no se activó TalkBack en el teléfono de uso personal desde una sesión remota, porque cambia todos los gestos del teléfono.
-- Comando o procedimiento reproducible: manual, con la lista de [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md#talkback-lista-para-probar-a-mano).
-- Resultado esperado: cada control se anuncia con nombre, función y estado.
-- Resultado observado: solo revisión indirecta con `uiautomator`: la cara de la mascota y «Cerrar sesión» tienen descripción; los botones tienen texto visible; el medidor de sonido expone el valor como `stateDescription`.
-- Estado: NO EJECUTADA (NO PROBADO con lector de pantalla).
-- Evidencia: ninguna.
-- Defecto asociado o ajuste acordado: pendiente, hacerlo a mano.
-- Qué no demuestra esta prueba: no demuestra que la lectura con TalkBack sea correcta.
+- Entorno: app real en el teléfono, sin placa. Revisión del árbol de accesibilidad por `adb`, no una sesión con TalkBack.
+- Hardware, sistema operativo y versiones: Galaxy S24 Ultra (SM-S928B), Android 17; `adb` desde `DESKTOP-PG6C87R`.
+- Condiciones iniciales, red, alimentación y permisos:
+  - Winderson activó TalkBack para probarlo a mano, pero no pudo recorrer la app con sus gestos.
+  - Se desactivó por `adb`: sin servicios de accesibilidad activos, `accessibility_enabled` 0 y `touch_exploration_enabled` 0.
+  - La app quedó abierta en Conexión con el usuario ficticio, sin emparejar.
+  - No se cerró la sesión para ver Acceso: la contraseña del usuario ficticio no está a mano y no se documenta.
+- Comando o procedimiento reproducible:
+  - `adb shell uiautomator dump`.
+  - Se listan los nodos de la app con su texto, `content-desc`, `clickable`, `focusable`, `enabled` y `password`.
+  - Además, se revisa en el código la semántica de las pantallas que no se pueden abrir sin placa: `contentDescription`, `heading()`, `stateDescription` y `liveRegion`.
+- Resultado esperado: todo control tiene un nombre; los iconos sin texto tienen descripción y los decorativos se omiten; no hay anuncios duplicados.
+- Resultado observado:
+  - **Conexión (árbol real en el teléfono):** los 4 controles tienen nombre, que Compose toma del texto o la descripción de sus hijos:
+    - «Cerrar sesión»: botón con solo icono, con descripción;
+    - «Escanear»;
+    - campo «Contenido del QR»;
+    - «Emparejar»: sale desactivado (`enabled=false`) mientras el campo está vacío; TalkBack lo anuncia como desactivado.
+  - **Iconos:** ningún icono suelto queda sin nombre. Los iconos que acompañan un texto son decorativos (`contentDescription = null`) y no se anuncian dos veces.
+  - **Duplicado:** el estado «Sin emparejar» aparece dos veces, en el chip del encabezado y en el de la sección, así que se anuncia dos veces. Es el mismo problema n.º 7 del documento.
+  - **Campo del QR:** está enmascarado como contraseña (`password=true`, `PasswordVisualTransformation`). TalkBack no lee lo pegado, solo anuncia caracteres ocultos. Parece deliberado, porque la oferta es secreta, pero quien usa lector de pantalla no puede comprobar qué pegó.
+  - **Solo en código, sin verificar en el teléfono:**
+    - los títulos «Pet IoT» y los de cada sección usan `heading()`, que permite saltar por títulos;
+    - la cara de la mascota tiene descripción («Cara de la mascota: …»);
+    - el temporizador y el medidor de sonido exponen su valor con `stateDescription`;
+    - los avisos de Conexión y del panel usan `liveRegion` educado, así que se anuncian al aparecer;
+    - Acceso usa etiquetas «Usuario», «Contraseña» y «Repite la contraseña».
+- Estado: NO EJECUTADA con TalkBack (NO PROBADO con lector de pantalla). La revisión del árbol en Conexión no encontró controles sin nombre.
+- Evidencia: volcado de `uiautomator` revisado en la sesión; no se guarda porque no aporta más que esta lista.
+- Defecto asociado o ajuste acordado:
+  - chip duplicado: problema n.º 7, pendiente;
+  - campo del QR enmascarado: nueva observación, baja, pendiente de decisión del equipo.
+- Qué no demuestra esta prueba:
+  - no demuestra el orden ni la redacción real de lo que dice TalkBack;
+  - no cubre Acceso ni el panel en el teléfono;
+  - una persona tiene que recorrer las pantallas con TalkBack usando la lista de [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md#talkback-lista-para-probar-a-mano).
 
 ### R09 · Panel con datos reales y confirmación con el toque
 

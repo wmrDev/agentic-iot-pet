@@ -94,7 +94,8 @@ Panel (`PanelScreen.kt` y `PetComponents.kt`):
 | 9 | El campo del QR se vacía al enviar; si era un error de pegado hay que volver a pegar todo | Baja | Pendiente |
 | 10 | El mensaje de error de Conexión se pierde si Android recrea la pantalla (p. ej. al cambiar el tema) | Baja | Pendiente (vive en el presentador, que no se podía cambiar) |
 | 11 | «Ocupado, reintenta.» en el aprovisionamiento por USB de escritorio | Baja | Pendiente (código de Walther, fuera de esta tarea) |
-| 12 | TalkBack sin probar | Media | Pendiente: lista manual abajo |
+| 12 | TalkBack sin probar con lector de pantalla (solo se revisó el árbol de accesibilidad de Conexión por `adb`: sin controles sin nombre) | Media | Pendiente: lista manual abajo |
+| 14 | El campo «Contenido del QR» está enmascarado como contraseña: con lector de pantalla no se puede comprobar qué se pegó | Baja | Pendiente: decisión del equipo |
 | 13 | Panel con datos reales y confirmación con el toque sin probar | Alta para la entrega | Pendiente: capturas en el INFINIX |
 
 ## Puntos de mejora que quedan
@@ -117,7 +118,7 @@ Panel (`PanelScreen.kt` y `PetComponents.kt`):
 | Teléfono pequeño (360 dp) | Correcto | R06 |
 | Horizontal | Correcto | R06 |
 | Ventana de escritorio | Correcto a 1100×800 y 420×800 | R07 |
-| TalkBack | NO PROBADO | R08 |
+| TalkBack | NO PROBADO con lector; árbol de accesibilidad de Conexión revisado por `adb`, sin controles sin nombre | R08 |
 
 ### TalkBack: lista para probar a mano
 
