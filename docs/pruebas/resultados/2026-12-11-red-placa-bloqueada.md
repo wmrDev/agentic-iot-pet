@@ -31,3 +31,7 @@ Se quiso emparejar el INFINIX con la placa. No se obtuvo ninguna oferta ni QR; e
 - En el último arranque la placa asoció con `HUAWEI-dX7z` (canal 5, -68 a -72 dBm) con `pm type: 1`.
 
 Siguientes pasos propuestos (sin acordar): repetir el procedimiento de Winderson tal cual (portátil con Linux, zona Wi-Fi de un Samsung); investigar el bloqueo del USB a los pocos segundos con una compilación de depuración; corregir en `SerialPort.kt` la apertura del puerto (esperar el reinicio y no abrir con DTR/RTS activos).
+
+## Actualización posterior (11-12, tarde)
+
+La explicación de «bloqueo del USB» de arriba quedó descartada como causa: con el micrófono activo, la primera escritura a la OLED fallaba a los ~0,3 s y dejaba colgado el bus I2C; con el micrófono desactivado la placa respondió a 40 de 40 pings durante 2 minutos y el puerto 443 abrió. La causa dentro del montaje (acoplamiento del I2S a SCL u otra) no está confirmada. Detalle y estado por prueba en `2026-12-11-oled-parpadeo-i2s.md`. El emparejamiento con el INFINIX sigue NO EJECUTADO.

@@ -291,6 +291,32 @@ static void test_display_queue_delivers_latest_expression_to_consumer(void)
     display_queue_deinit();
 }
 
+static void test_idle_face_blinks_once_per_cycle_in_three_steps(void)
+{
+    TEST_ASSERT_EQUAL_INT(100, display_idle_openness_pct(0));
+    TEST_ASSERT_EQUAL_INT(100, display_idle_openness_pct(3019));
+    TEST_ASSERT_EQUAL_INT(55, display_idle_openness_pct(3020));
+    TEST_ASSERT_EQUAL_INT(55, display_idle_openness_pct(3079));
+    TEST_ASSERT_EQUAL_INT(10, display_idle_openness_pct(3080));
+    TEST_ASSERT_EQUAL_INT(10, display_idle_openness_pct(3139));
+    TEST_ASSERT_EQUAL_INT(55, display_idle_openness_pct(3140));
+    TEST_ASSERT_EQUAL_INT(55, display_idle_openness_pct(3199));
+    TEST_ASSERT_EQUAL_INT(100, display_idle_openness_pct(3200));
+    TEST_ASSERT_EQUAL_INT(10, display_idle_openness_pct(3200 * 2 + 3100));
+    TEST_ASSERT_EQUAL_INT64(3020, display_idle_openness_changes_in_ms(0));
+    TEST_ASSERT_EQUAL_INT64(1, display_idle_openness_changes_in_ms(3019));
+    TEST_ASSERT_EQUAL_INT64(60, display_idle_openness_changes_in_ms(3020));
+    TEST_ASSERT_EQUAL_INT64(1, display_idle_openness_changes_in_ms(3199));
+    TEST_ASSERT_EQUAL_INT64(3020, display_idle_openness_changes_in_ms(3200));
+    // Waiting exactly the announced time always lands on a different openness.
+    for (int64_t t = 0; t < 2 * DISPLAY_BLINK_PERIOD_MS; t += 7) {
+        const int64_t wait = display_idle_openness_changes_in_ms(t);
+        TEST_ASSERT_TRUE(wait > 0);
+        TEST_ASSERT_TRUE(display_idle_openness_pct(t + wait - 1) == display_idle_openness_pct(t));
+        TEST_ASSERT_TRUE(display_idle_openness_pct(t + wait) != display_idle_openness_pct(t));
+    }
+}
+
 static void test_revocation_releases_owner_and_forgets_history(void)
 {
     setup();
@@ -542,6 +568,7 @@ void run_control_tests(void)
     RUN_TEST(test_revocation_releases_owner_and_forgets_history);
     RUN_TEST(test_touch_revocation_replays_the_applied_state);
     RUN_TEST(test_display_queue_delivers_latest_expression_to_consumer);
+    RUN_TEST(test_idle_face_blinks_once_per_cycle_in_three_steps);
     RUN_TEST(test_study_commands_and_event_replay);
     RUN_TEST(test_settings_validate_atomically_before_effects);
     RUN_TEST(test_confirmation_expiry_and_release_keep_original_settings);
