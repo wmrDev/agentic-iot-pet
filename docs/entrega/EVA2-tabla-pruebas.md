@@ -1,6 +1,6 @@
 # Tabla de pruebas para el informe EVA_02
 
-Preparada por Maximiliano para [R02 #19](https://github.com/wmrDev/agentic-iot-pet/issues/19) según el reparto D21. Sirve para copiarla al informe. Revisión de referencia: `main` en `180ff5d` (04-12-2026). Solo cuenta evidencia que ya está en `main`; lo que está en un PR abierto se marca «en revisión».
+Preparada por Maximiliano para [R02 #19](https://github.com/wmrDev/agentic-iot-pet/issues/19) según el reparto D21. Sirve para copiarla al informe. Revisión de referencia: `main` en `180ff5d` (04-12-2026), actualizada el 11-12 con `d7026c0`. Solo cuenta evidencia que ya está en `main`; lo que está en un PR abierto se marca «en revisión» (PR #88 del 09-12 y PR #89 del 11-12).
 
 ## Cómo leerla
 
@@ -15,7 +15,7 @@ Preparada por Maximiliano para [R02 #19](https://github.com/wmrDev/agentic-iot-p
 - **Resultado:** los estados del [README](../../README.md#6-tabla-de-pruebas): PASÓ, FALLÓ o NO EJECUTADA. Una prueba solo «pasó» en el nivel indicado; no se extiende a otro nivel.
 - **Ind.:** número del indicador de la rúbrica (29 indicadores) al que aporta.
 
-**Al 04-12 no hay ninguna prueba integrada Android↔placa ejecutada.** La tabla lo muestra fila por fila para que el informe no lo esconda.
+**Al 11-12 hay una sola prueba integrada Android↔placa, parcial y en revisión (09-12, Galaxy S24 Ultra, PR #88). Ninguna con el INFINIX.** La tabla lo muestra fila por fila para que el informe no lo esconda.
 
 ## Tabla
 
@@ -32,15 +32,19 @@ Preparada por Maximiliano para [R02 #19](https://github.com/wmrDev/agentic-iot-p
 | Umbral y aviso con toque | 16, 24 | `config.set` y `alert.set` esperan el toque (202), se aplican con él y se cancelan sin él | Simulación QEMU (105 pruebas Unity) · test automático (145 de escritorio y 19 del simulador) | PASÓ | [Firmware #77](../pruebas/resultados/2026-12-01-fw-estudio.md) · [panel #76](../pruebas/resultados/2026-12-01-app-panel.md) | E04–E06 con la placa: NO EJECUTADA |
 | Lecturas e historial | 19, 21, 23 | Estado con `sound_level`, eventos por cursor con brecha visible e historial en Room | Test automático (JVM) · simulación QEMU | PASÓ | [Room #68](../pruebas/resultados/2026-11-30-t05-room.md) · [eventos #71](../pruebas/resultados/2026-11-30-sync-impl.md) | E03 con la placa: NO EJECUTADA |
 | Reconexión | 18, 28 | Sondeo, reintentos y dirección alternativa con el pin guardado | Test automático · simulación TLS | PASÓ | [Reconexión #72](../pruebas/resultados/2026-11-30-reconexion.md) | E09 (corte de 5 min) en ambos Android: NO EJECUTADA |
-| Autonomía de la placa | 24, 28 | Sesión, gestos, confirmación y marca de sesión sin red (T04 y D14) | Simulación QEMU | PASÓ | [T04/D14](../pruebas/resultados/2026-11-30-t04-d14.md) · [estudio #77](../pruebas/resultados/2026-12-01-fw-estudio.md) | [T04_PLACA](../pruebas/T04_PLACA.md) en la placa: NO EJECUTADA |
+| Autonomía de la placa | 24, 28 | Sesión, gestos, confirmación y marca de sesión sin red (T04 y D14) | Simulación QEMU | PASÓ | [T04/D14](../pruebas/resultados/2026-11-30-t04-d14.md) · [estudio #77](../pruebas/resultados/2026-12-01-fw-estudio.md) | En la placa: ver las tres filas siguientes (T04 del 11-12) |
+| Tests Unity en la placa | 12, 24 | Los 105 tests de lógica local corren en la ESP32-S3 real | Banco | PASÓ EN HARDWARE (5 grupos, 0 fallos), en revisión (PR #89) | [T04 en placa, 11-12](../pruebas/resultados/2026-12-11-T04-placa.md) | — |
+| Gestos y sesión en la placa | 12, 24, 28 | Toque, doble toque, mantener y toque intermedio; fin de sesión a los 25 min, sin cliente de red | Banco | PASÓ EN HARDWARE (sin sonido: no hay parlante), en revisión (PR #89) | [T04 en placa, 11-12](../pruebas/resultados/2026-12-11-T04-placa.md) | D14, confirmación de 15 s y calibración |
+| Reinicio con sesión activa | 24, 28 | Tras RESET la sesión queda `interrupted` (`phase=4`) | Banco | NO EJECUTADA: dos intentos sin observación válida (el USB pierde el log de arranque tras el RESET), en revisión (PR #89) | [T04 en placa, 11-12](../pruebas/resultados/2026-12-11-T04-placa.md) | Observarlo con UART externo o por red |
+| Enlace de red con la placa | 12, 18 | La placa responde por HTTPS desde el PC y el teléfono | Banco | FALLÓ el 11-12: asocia y recibe IP, pero no responde a ping ni al 443 (hotspot del INFINIX y router); causa sin determinar, en revisión (PR #89) | [Registro 11-12](../pruebas/resultados/2026-12-11-red-placa-bloqueada.md) | Repetir en otra red o con otro teléfono |
 | Sincronización de la réplica | 22 | Cola durable y réplica local con confirmación | Documentación · test automático | PASÓ el protocolo sintético | [D13 #61](../pruebas/resultados/2026-11-30-d13-sync-spec.md) · [#71](../pruebas/resultados/2026-11-30-sync-impl.md) | Envío por red: recorte declarado en D19 |
 | Instalación en dos Android | 8, 29 | Misma APK en INFINIX ZERO 30 (Android 14) y Galaxy S24 Ultra (Android 16) | Física, solo Android | PASÓ con la APK inicial | [E01 del 28-11](../pruebas/resultados/2026-11-28-EVA02-E01-infinix-galaxy.md) · [Galaxy](../pruebas/resultados/2026-11-26-E01-galaxy.md) | APK de entrega, API y ABI en ambos (el [Galaxy con una variante de `48662cb`](../pruebas/eva02/evidencia-sin-placa/verificacion.md) ya registra arm64-v8a) |
 | Permiso de cámara y entrada inválida | 9 | Al denegar la cámara queda la entrada manual, y un texto inválido se rechaza | Física, solo Android | PASÓ en el Galaxy (variante de `48662cb`) | [Verificación sin placa](../pruebas/eva02/evidencia-sin-placa/verificacion.md) | Concesión con un QR real; INFINIX |
-| Funciones con la placa en dos Android | 12, 29 | Login, lecturas, órdenes, rechazos y corte (E02–E09) | Integrada | NO EJECUTADA | [Fichas](../pruebas/eva02/FICHAS.md) | Todo el recorrido integrado |
+| Funciones con la placa en dos Android | 12, 29 | Login, lecturas, órdenes, rechazos y corte (E02–E09) | Integrada | NO EJECUTADA en las fichas formales. Recorrido parcial del 09-12 en el S24 (emparejamiento, aviso manual y retorno con toque, solicitud sin toque rechazada, estudio con pausa): PASÓ EN HARDWARE, en revisión (PR #88) | [Fichas](../pruebas/eva02/FICHAS.md) · [registro 09-12](https://github.com/wmrDev/agentic-iot-pet/pull/88) | Umbral, corte, rechazos y el INFINIX. El 11-12 el enlace de red con la placa quedó bloqueado ([registro](../pruebas/resultados/2026-12-11-red-placa-bloqueada.md), PR #89) |
 | Placa sola | 12 | Arranque y puerto USB estables con el diagnóstico | Banco | PASÓ | [T00 USB, 28-11](../pruebas/resultados/2026-11-28-T00-prueba-usb.md) | — |
 | TTP223 y LED | 12 | Toque simple, doble y sostenido; el LED sigue el contacto | Banco | PASÓ | [H01 TTP223 y LED](../pruebas/resultados/2026-11-28-H01-ttp223-led.md) | Calibrar ventanas de gestos en T04 |
-| OLED | 6, 12 | Controlador SH1106 a 100 y 400 kHz; cara parpadeando | Banco | PASÓ | [H01 OLED](../pruebas/resultados/2026-11-28-H01-oled.md) · [parpadeo](../pruebas/resultados/2026-11-28-H01-oled-parpadeo.md) | — |
-| INMP441 | 12, 27 | Nivel relativo en silencio y con palmadas | Banco | FALLÓ (sin reloj en SCK) | [H01 INMP441](../pruebas/resultados/2026-11-28-H01-inmp441.md) | Diagnóstico y repetición |
+| OLED | 6, 12 | Controlador SH1106 a 100 y 400 kHz; cara parpadeando | Banco | PASÓ el 28-11. El 11-12 dibujó los ojos cortados y el log mostró `I2C bus is still busy` (defecto sin explicar) | [H01 OLED](../pruebas/resultados/2026-11-28-H01-oled.md) · [parpadeo](../pruebas/resultados/2026-11-28-H01-oled-parpadeo.md) | — |
+| INMP441 | 12, 27 | Nivel relativo en silencio y con palmadas | Banco | FALLÓ (sin reloj en SCK el 28-11; el 09-12 siguió con muestras en cero y señal en SCK medida, causa sin determinar, en revisión PR #88) | [H01 INMP441](../pruebas/resultados/2026-11-28-H01-inmp441.md) | Probar otro módulo; no hay tiempo para cambiar hardware |
 | MAX98357A y parlante | 12 | Tono de prueba y avisos sonoros | Banco | NO EJECUTADA | [H01_BANCO](../hardware/H01_BANCO.md) | Confirmar el módulo y probar |
 | Mockup de la interfaz | 6 | Login, lecturas, umbral, aviso y estados de error | Simulación (navegador) | PASÓ (20/20) | [V01](../pruebas/resultados/2026-11-27-V01-mockup.md) | Revisión docente (ind. 7). [Capturas móviles](../pruebas/eva02/evidencia-sin-placa/verificacion.md#v01--mockup-móvil) hechas |
 | Consumo | 25 | Corriente de la placa por modo y batería de los Android | Documentación | NO EJECUTADA | [CONSUMO.md](../pruebas/eva02/CONSUMO.md) | Medición E10/E11 con el DT-830B (Walther), con la metodología ya unida ([#79](https://github.com/wmrDev/agentic-iot-pet/pull/79)) |
@@ -50,8 +54,8 @@ Preparada por Maximiliano para [R02 #19](https://github.com/wmrDev/agentic-iot-p
 
 | Nivel | Filas que pasaron | Filas que fallaron | Sin ejecutar |
 |---|---|---|---|
-| Integrada | 0 | 0 | 1 (E02–E09) |
-| Banco | 3 | 1 (INMP441) | 1 (MAX98357A) |
+| Integrada | 0 fichas formales; 1 recorrido parcial en revisión (PR #88) | 0 | 1 (E02–E09) |
+| Banco | 5 (placa sola, TTP223/LED, OLED el 28-11, Unity y gestos del 11-12, en revisión) | 2 (INMP441, enlace de red) | 2 (MAX98357A, reinicio con sesión) |
 | Física, solo Android | 2 | 0 | 0 |
 | Simulación o test automático | 12 | 0 | 0 |
 | CI/compilación | 1 | 0 | 0 |
@@ -62,9 +66,11 @@ Cada fila que tenga pendiente con la placa se actualiza cuando Walther suba el r
 ## Para el texto del informe
 
 - **Qué se puede afirmar:** la lógica del contrato, la seguridad del enlace y la autonomía están implementadas y probadas en simulación y QEMU, y los componentes TTP223, LED y OLED funcionan en el banco.
-- **Qué no se puede afirmar todavía:** que el recorrido funcione entre un Android real y la placa real, el consumo y el micrófono.
+- **Qué se añadió el 09 y el 11-12 (en revisión):** emparejamiento, aviso manual con toque y sesión de estudio probados con la placa y un Galaxy S24 Ultra; tests Unity y gestos probados en la placa; fin de sesión a los 25 min.
+- **Qué no se puede afirmar todavía:** el recorrido formal E02–E09, nada con el INFINIX, el consumo, el micrófono ni el sonido. El reinicio con sesión activa no se pudo observar en la placa y el enlace de red del 11-12 quedó bloqueado.
 - **Límites a declarar:**
   - la réplica sin envío por red (D19);
   - la partición de la placa sin cifrar ante acceso físico (Q02 H1);
   - el bloqueo del login, que se reinicia al cerrar la app (Q02 H3);
-  - el restablecimiento físico sin implementar (Q02 H4).
+  - el restablecimiento físico sin implementar (Q02 H4);
+  - el INMP441 sin datos y el MAX98357A sin probar: no hay tiempo para cambiar hardware, y las funciones de sonido quedan NO EJECUTADAS (limitación sin aprobación escrita del profesor).

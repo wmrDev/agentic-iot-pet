@@ -77,7 +77,11 @@ La [tabla de pruebas](EVA2-tabla-pruebas.md) separa cada fila por nivel de evide
 - **Probado en simulación o test automático:** contrato, login, emparejamiento, rechazos, órdenes con confirmación, historial, reconexión y autonomía.
 - **Probado en banco:** placa sola, TTP223 con LED y OLED. El INMP441 **falló** porque no llegó reloj a SCK.
 - **Probado en teléfonos sin la placa:** instalación de la APK inicial en el INFINIX ZERO 30 (Android 14) y el Galaxy S24 Ultra (Android 16, informado por el equipo sin verificar el SHA-256 instalado). En el Galaxy se probó además, con una variante de `48662cb`, el acceso local, la cámara denegada y el rechazo de una entrada inválida ([verificación](../pruebas/eva02/evidencia-sin-placa/verificacion.md)).
-- **No ejecutado:** el recorrido integrado Android ↔ placa (E02–E09), el MAX98357A y la medición de consumo.
+- **Integrado Android ↔ placa, parcial (09-12, en revisión en el PR #88):** con un Galaxy S24 Ultra y la placa se probó el emparejamiento con identidad verificada, el aviso manual y el retorno a automático con toque físico, una solicitud sin toque que no cambió el modo, y una sesión de estudio con pausa y reanudación. No son las fichas E01–E12 formales y no se probó el cambio de umbral ni el segundo teléfono.
+- **Banco, 11-12 ([T04 en la placa](../pruebas/resultados/2026-12-11-T04-placa.md)):** los tests Unity pasaron en la placa real (105 tests, 0 fallos) y los gestos del TTP223 (toque, doble toque, mantener) cambiaron la sesión como se esperaba, sin ningún cliente de red. Una sesión terminó sola a los 25 min exactos (`phase=3`). El reinicio con sesión activa no se pudo observar (el USB pierde el log de arranque); queda NO EJECUTADA.
+- **Enlace de red bloqueado el 11-12 ([registro](../pruebas/resultados/2026-12-11-red-placa-bloqueada.md)):** con el hotspot del INFINIX y con el router la placa asoció y obtuvo IP, pero no respondió a ping ni al puerto 443. Causa sin determinar; E02–E09 en el INFINIX quedan NO EJECUTADAS.
+- **No ejecutado:** E02–E09 en el INFINIX, el MAX98357A y la medición de consumo. El INMP441 siguió sin entregar datos el 09-12 (causa sin determinar).
+- **Observaciones de interfaz y OLED:** la OLED mostró ojos cortados con un error `I2C bus is still busy` en el log; el estado de la sesión no se refleja en la cara.
 
 **Pendiente de completar con la sesión de hardware** ([hoja](2026-12-04-hoja-hardware.md)): resultados E02–E12, revisión e imagen probadas, consumo por modo y capturas del recorrido real.
 
