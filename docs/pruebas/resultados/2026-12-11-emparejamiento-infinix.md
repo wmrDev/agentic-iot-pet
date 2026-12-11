@@ -14,7 +14,7 @@
 - Estado:
   - Emparejamiento del INFINIX con la placa real por QR: PASÓ EN HARDWARE.
   - Primera lectura de estado y de historial en el INFINIX contra la placa: PASÓ EN HARDWARE (observación en capturas; sin comparar valores con el log de la placa).
-  - Apertura del puerto USB desde Windows: PASÓ EN HARDWARE con `benchPair` tras el cambio; FALLÓ con el código anterior. La app de escritorio «Alta por USB» no se ha vuelto a probar.
+  - Apertura del puerto USB desde Windows: PASÓ EN HARDWARE con `benchPair` tras el cambio; FALLÓ con el código anterior. App de escritorio «Alta por USB» con el cambio: la placa respondió (mensaje «Inicia la placa en modo de aprovisionamiento y vuelve a intentar», es decir `PROVISIONING_INACTIVE`) en dos intentos con «Generar QR para Android», en lugar del «no respondió a tiempo» anterior; en ambos la placa no vio el toque al arrancar y no se obtuvo la oferta. Causa sin determinar (el dedo, la sincronía con el clic o algo distinto de `benchPair`). La oferta completa con la app: NO EJECUTADA.
   - E01 (permisos, reinstalación): NO EJECUTADA. E04–E09 y E11: NO EJECUTADAS.
 - Evidencia: capturas del INFINIX en poder de Walther (no versionadas); salida de `benchPair` y logs de la sesión en la carpeta temporal (no versionados).
 - Defecto asociado: `openSerialPort` dejaba la placa en modo de descarga al abrir el puerto (corregido en la rama indicada; falta que lo revise el equipo y probarlo con la app de escritorio).
