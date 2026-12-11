@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mediciones de banco DT-830B</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&family=IBM+Plex+Sans:wght@400;600;700&display=swap">
+<style>
+/* Hoja de banco: una columna, un paso por tarjeta, el multímetro dibujado en cada paso. Acento amarillo de carcasa DT-830B. */
+:root{--bg:#f3f4f1;--card:#fff;--ink:#1c211f;--mut:#59635e;--line:#d5dad5;--acc:#f2c200;--lcd:#bfd0b4;--ok:#14733f;--bad:#b3261e;--warn:#8a5a00;
+--body:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#121614;--card:#1b211e;--ink:#e8ece9;--mut:#9ca8a1;--line:#333c37;--ok:#5fd08f;--bad:#ff8a80;--warn:#f0c060}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#121614;--card:#1b211e;--ink:#e8ece9;--mut:#9ca8a1;--line:#333c37;--ok:#5fd08f;--bad:#ff8a80;--warn:#f0c060}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--body);padding:0 16px 48px}
+main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{margin:24px 0 0;font-size:26px}h2{font-size:19px;margin:8px 0 0}h3{margin:0;font-size:17px}
+p{margin:0}.mut{color:var(--mut)}
+nav{display:flex;gap:8px;flex-wrap:wrap;position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:1}
+button{font:600 14px var(--body);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 14px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#1c211f}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+section{display:flex;flex-direction:column;gap:14px}section[hidden]{display:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.alert{border-left:5px solid var(--bad)}.note{border-left:5px solid var(--acc)}
+.meter{background:#2b2f2d;color:#eee;border:3px solid var(--acc);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;font:500 13px var(--mono)}
+.lcd{background:var(--lcd);color:#162018;border-radius:4px;padding:4px 10px;font:700 24px var(--mono);text-align:right}
+.lcd small{float:left;font-size:12px;line-height:30px}
+.dial,.jacks{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pos,.jack{border:1px solid #6b736f;border-radius:4px;padding:2px 8px}
+.on{background:var(--acc);color:#1c211f;border-color:var(--acc);font-weight:700}
+.red{background:#c62f27;border-color:#c62f27;color:#fff}.black{background:#000;border-color:#fff;color:#fff}
+.wire{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--mut);vertical-align:-2px;margin-right:6px}
+.in{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.in label{font-weight:600;flex:1 1 180px}
+input{font:700 18px var(--mono);width:110px;padding:6px 8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px}
+.st{font-weight:700;flex-basis:100%;min-height:0}.st:empty{display:none}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left}td input{width:76px;font-size:15px}
+.board{overflow-x:auto}.board svg{display:block;width:100%;min-width:540px;height:auto;background:#e9ebe6;border-radius:8px;font-family:var(--mono)}
+textarea{width:100%;min-height:150px;font:13px var(--mono);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Mediciones de banco con el DT-830B</h1>
+<p class="mut">Mascota IoT, ESP32-S3 SuperMini. Haz los pasos en orden y escribe cada lectura. El DT-830B no tiene zumbador: mira siempre la pantalla.</p>
+<nav>
+<button data-tab="oled" aria-pressed="true">1. OLED (ahora)</button>
+<button data-tab="mic" aria-pressed="false">2. Micrófono INMP441</button>
+<button data-tab="pow" aria-pressed="false">3. Consumo</button>
+<button data-tab="res" aria-pressed="false">Resultados</button>
+</nav>
+<section id="oled"></section>
+<section id="mic" hidden></section>
+<section id="pow" hidden></section>
+<section id="res" hidden>
+<div class="card"><h3>Envía esto al terminar</h3><p class="mut">Copia el texto y pégalo en el chat de Claude Code. Tus lecturas quedan guardadas solo en este navegador.</p>
+<textarea id="out" readonly aria-label="Resumen de lecturas"></textarea>
+<div class="in"><button id="copy">Copiar resultados</button><button id="clear">Borrar lecturas</button><span id="msg" class="mut" role="status"></span></div></div>
+</section>
+</main>
+<script>
+let data={};try{data=JSON.parse(localStorage.getItem('bench')||'{}')}catch(e){}
+const log=[];
+const $=id=>document.getElementById(id);
+const el=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild};
+const COL={Rojo:'#d93a30',Gris:'#9aa0a6',Morado:'#8e44ad',Verde:'#1e9e55',Negro:'#111',Blanco:'#fff','Marrón':'#8a5a2b',Azul:'#2456c8'};
+const wire=c=>`<span class="wire" style="background:${COL[c]}"></span>Cable ${c.toLowerCase()}`;
+const MODES={ohm:['Zona Ω',['200','2000','20k','200k','2000k'],'200','VΩmA'],v:['Zona DCV (V ⎓)',['200m','2000m','20','200','1000'],'20','VΩmA'],a:['Zona DCA (A ⎓)',['2000µ','20m','200m','10A'],'10A','10A']};
+function meter(m,lcd){const [z,list,on,jack]=MODES[m];return `<div class="meter" role="img" aria-label="Multímetro: ${z}, posición ${on}, punta roja en ${jack}, negra en COM. Lectura esperada ${lcd}">
+<div class="lcd"><small>esperado</small>${lcd}</div>
+<div class="dial"><span>Perilla · ${z}</span>${list.map(p=>`<span class="pos${p===on?' on':''}">${p}</span>`).join('')}</div>
+<div class="jacks"><span>Puntas</span>${['10A','VΩmA','COM'].map(j=>`<span class="jack${j===jack?' red':j==='COM'?' black':''}">${j}${j===jack?' ← roja':j==='COM'?' ← negra':''}</span>`).join('')}</div></div>`}
+
+const num=s=>{const t=String(s).trim().replace(',','.');return t===''?NaN:Number(t)};
+const base=()=>{const b=num(data.o0||'');return isNaN(b)?0.8:b};
+const judge={
+ base:v=>{const n=num(v);return n>=0&&n<=2?['ok','Normal para las puntas']:['bad','Alto: limpia y aprieta las puntas, y repite']},
+ cont:v=>{if(v==='abierto')return['bad','ABIERTO: cable suelto, cortado o en otra fila'];const n=num(v);return n>=0&&n<=base()+1?['ok','Cable bien']:['bad','Resistencia alta: contacto flojo, vuelve a insertar']},
+ open:v=>v==='abierto'?['ok','Bien: no hay cortocircuito']:['bad','Hay contacto entre ambos puntos: NO conectes el USB y revisa'],
+ v33:v=>{const n=num(v);if(n<0)return['warn','Puntas invertidas'];return n>=3.15&&n<=3.45?['ok','Alimentación correcta']:['bad','Fuera de 3,3 V: ahí está el corte o la falla']},
+ zero:v=>Math.abs(num(v))<=0.05?['ok','Bien: está a GND']:['bad','Debe estar en 0 V: revisa el cable a GND'],
+ clk:v=>{const n=num(v);return n>=1.2&&n<=2.1?['ok','Hay reloj']:['bad','Sin reloj válido en este punto']}
+};
+function save(){try{localStorage.setItem('bench',JSON.stringify(data))}catch(e){}render()}
+function field(id,label,kind){const open=kind==='cont'||kind==='open';log.push({id,label,kind});
+ return `<div class="in"><label for="${id}">Tu lectura</label><input id="${id}" inputmode="decimal" autocomplete="off">${open?`<button type="button" data-open="${id}">Sale «1 .»</button>`:''}<span class="st" id="${id}s" role="status"></span></div>`}
+const X=r=>70+(30-r)*44;
+const PINS=[[30,'5V'],[29,'GND'],[28,'3V3'],[27,'13'],[26,'12'],[25,'11'],[24,'10'],[23,'9'],[22,'8']];
+const OL=[['VCC','Rojo',28],['GND','Gris',29],['SCK','Morado',23],['SDA','Verde',22]];
+const MI=[['VDD','Rojo',28],['GND','Negro',29],['L/R','Blanco',29],['SCK','Marrón',24],['WS','Azul',25],['SD','Verde',26]];
+const PT={'rail+':[510,128],'rail-':[554,162]};
+PINS.forEach(([r,n])=>PT['p'+n]=[X(r),268]);
+[24,25,26].forEach(r=>PT['f'+r]=[X(r),222]);
+OL.forEach(([n],i)=>PT['o'+n]=[190+i*80,76]);
+MI.forEach(([n],i)=>PT['m'+n]=[120+i*80,76]);
+// [roja, negra, cables resaltados]
+const AT={o1:['rail+','rail-'],o2:['oVCC','rail+',[0]],o3:['oGND','rail-',[1]],o4:['oSCK','p9',[2]],o5:['oSDA','p8',[3]],o6:['oSCK','oSDA'],o7:['oVCC','oGND',[0,1]],
+m0:['mVDD','rail+',[0]],m1:['mGND','rail-',[1]],m2:['mL/R','rail-',[2]],m3:['mSCK','p10',[3]],m4:['mWS','p11',[4]],m5:['mSD','p12',[5]],m6:['f24','f25'],m7:['f25','f26'],
+m8:['p10','rail-'],m9:['f24','rail-',[3]],m10:['mSCK','rail-',[3]],m11:['mVDD','mGND'],m12:['mL/R','mGND'],m13:['mSCK','mGND']};
+const T=(x,y,t,o='')=>`<text x="${x}" y="${y}" font-size="12" text-anchor="middle" fill="#1c211f" ${o}>${t}</text>`;
+function board(sec,red,black,hi){
+ const mic=sec==='mic',list=mic?MI:OL;
+ let g=`<rect x="${mic?80:150}" y="6" width="${mic?480:320}" height="84" rx="8" fill="${mic?'#3a3f5c':'#1d3f8f'}"/>`+T(mic?320:310,28,mic?'Micrófono INMP441 (busca cada nombre en la serigrafía)':'Pantalla OLED, conector de 4 pines','style="fill:#fff"');
+ g+=`<rect x="36" y="104" width="560" height="262" rx="6" fill="#fbfbf8" stroke="#bbb"/>`;
+ for(const [y,c,n] of [[128,'#d93a30','+'],[162,'#2456c8','−']]){g+=`<line x1="56" x2="580" y1="${y-13}" y2="${y-13}" stroke="${c}" stroke-width="2"/>`+T(48,y+4,n,`style="fill:${c};font-weight:700;font-size:16px"`);for(let r=30;r>=19;r--)g+=`<circle cx="${X(r)}" cy="${y}" r="4" fill="#555"/>`}
+ for(let r=30;r>=19;r--){g+=T(X(r),190,r);for(const y of [202,222,242,320,340])g+=`<circle cx="${X(r)}" cy="${y}" r="4" fill="#555"/>`}
+ ['a','b','c'].forEach((c,i)=>g+=T(48,206+i*20,c));
+ g+=`<rect x="50" y="256" width="394" height="58" rx="4" fill="#17191a"/><rect x="6" y="268" width="52" height="34" rx="8" fill="#c9cdd0" stroke="#777"/>`+T(32,290,'USB');
+ for(const [r,n] of PINS)g+=`<circle cx="${X(r)}" cy="268" r="6" fill="#d9b44a"/>`+T(X(r),292,n,'style="fill:#fff;font-weight:700"');
+ g+=T(250,309,'ESP32-S3 SuperMini','style="fill:#aab"')+T(320,359,'Misma orientación que tu foto: USB a la izquierda, fila 30 junto al USB');
+ for(const [r,y,c] of [[28,128,'#d93a30'],[29,162,'#333']])g+=`<path d="M${X(r)} 202L${X(r)-14} ${y}" stroke="${c}" stroke-width="4" fill="none"/>`;
+ list.forEach(([n,c,r],i)=>{const [x,y]=PT[(mic?'m':'o')+n],rail=r>=28&&n!=='SCK';
+  const end=rail?[X(n==='VCC'||n==='VDD'?21:n==='L/R'?19:20),n==='VCC'||n==='VDD'?128:162]:[X(r),202+(mic?0:0)];
+  const on=!hi||hi.includes(i),d=`M${x} ${y}C${x} ${y+60} ${end[0]} ${end[1]-70} ${end[0]} ${end[1]}`;
+  g+=`<g opacity="${on?1:.18}"><path d="${d}" fill="none" stroke="#333" stroke-width="6"/><path d="${d}" fill="none" stroke="${COL[c]}" stroke-width="4"/></g>`;
+  g+=`<rect x="${x-8}" y="${y-8}" width="16" height="16" fill="#d9b44a"/>`+T(x,y-16,n,'style="fill:#fff;font-weight:700"')});
+ for(const [k,col,l] of [[black,'#000','N'],[red,'#c62f27','R']])if(k){const [x,y]=PT[k];g+=`<circle cx="${x}" cy="${y}" r="19" fill="none" stroke="#f2c200" stroke-width="5"/><circle cx="${x}" cy="${y}" r="12" fill="${col}" stroke="#fff" stroke-width="2"/>`+T(x,y+4,l,'style="fill:#fff;font-weight:700"')}
+ return `<div class="board"><svg viewBox="0 0 640 372" role="img" aria-label="Protoboard${red?`: punta roja en ${red}, punta negra en ${black}`:' con el cableado completo'}">${g}</svg></div>`}
+const legend=(r,b)=>{const n=k=>k.startsWith('rail')?'riel '+(k.endsWith('+')?'+':'−'):k[0]==='p'?'soldadura '+k.slice(1)+' de la placa':k[0]==='f'?'agujero de la fila '+k.slice(1):k.slice(1)+(k[0]==='o'?' de la pantalla':' del micrófono');return `<p><b style="color:var(--bad)">R roja:</b> ${n(r)} · <b>N negra:</b> ${n(b)}</p>`};
+function step(sec,title,mode,lcd,html,id,kind){const a=AT[id];$(sec).appendChild(el(`<div class="card"><h3>${title}</h3>${a?board(sec,a[0],a[1],a[2]||[])+legend(a[0],a[1]):''}${mode?meter(mode,lcd):''}${html}${id?field(id,title,kind):''}</div>`))}
+const map=(sec)=>box(sec,'note','<h3>Mapa del cableado</h3><p>Los puntos dorados de la placa son las soldaduras donde apoyas la punta. En los dibujos, <b>R</b> es la punta roja y <b>N</b> la negra. Las posiciones del riel son de ejemplo: cualquier punto del mismo riel sirve.</p>'+board(sec));
+const box=(sec,cls,h)=>$(sec).appendChild(el(`<div class="card ${cls}">${h}</div>`));
+map('oled');
+
+box('oled','alert','<h3>Antes de empezar: desconecta el USB</h3><p>Los pasos 1 a 7 se miden sin energía. Negra en <b>COM</b>, roja en <b>VΩmA</b>.</p>');
+step('oled','1. Juntar las puntas','ohm','≈ 000.8','<p>Toca una punta con la otra y anota el valor. Es la referencia para los cables.</p>','o0','base');
+step('oled','2. Sin cortocircuito: riel + contra riel −','ohm','1 .','<p>Una punta en el riel <b>+</b> y la otra en el riel <b>−</b> de la protoboard.</p>','o1','open');
+[['3. VCC de la OLED','Rojo','VCC','riel <b>+</b> (3V3)','o2'],['4. GND de la OLED','Gris','GND','riel <b>−</b>','o3'],['5. SCK de la OLED','Morado','SCK','pin <b>9</b> de la placa (fila 23 el 28-11)','o4'],['6. SDA de la OLED','Verde','SDA','pin <b>8</b> de la placa (fila 22 el 28-11)','o5']]
+.forEach(([t,c,p,d,id])=>step('oled',t,'ohm','≈ 001.0',`<p>${wire(c)}: punta en la soldadura <b>${p}</b> de la pantalla y la otra en el ${d}. Mide hasta el pin de destino, no solo hasta el agujero.</p>`,id,'cont'));
+step('oled','7. Sin puente entre SCK y SDA','ohm','1 .','<p>Una punta en <b>SCK</b> y la otra en <b>SDA</b>, en la pantalla.</p>','o6','open');
+step('oled','8. Tensión en la OLED (conecta el USB)','v','3.30','<p>Primero gira la perilla a <b>20</b> en DCV. Después conecta el USB. Negra en <b>GND</b> y roja en <b>VCC</b> de la pantalla. No toques dos pines con la misma punta.</p>','o7','v33');
+box('oled','note','<h3>9. Mira la pantalla</h3><p>La placa tiene cargado el diagnóstico de la OLED. Desconecta y vuelve a conectar el USB: deben aparecer un <b>borde y dos ojos</b>. Anota lo que ves.</p><div class="in"><label for="oled9">¿Qué muestra la pantalla?</label><input id="oled9" style="width:100%"></div>');
+log.push({id:'oled9',label:'9. Pantalla'});
+
+map('mic');
+box('mic','alert','<h3>Pasos 1 a 8 con el USB desconectado</h3><p>El INMP441 va a <b>3V3</b>, nunca a 5 V. Repite aquí el paso 1 de la OLED si cambiaste de puntas.</p>');
+[['1. VDD','Rojo','VDD','riel <b>+</b> (3V3)'],['2. GND','Negro','GND','riel <b>−</b>'],['3. L/R','Blanco','L/R','riel <b>−</b>'],['4. SCK','Marrón','SCK','pin <b>10</b> de la placa (fila 24)'],['5. WS','Azul','WS','pin <b>11</b> de la placa (fila 25)'],['6. SD','Verde','SD','pin <b>12</b> de la placa (fila 26)']]
+.forEach(([t,c,p,d],i)=>step('mic','Cable '+t,'ohm','≈ 001.0',`<p>${wire(c)}: del pin <b>${p}</b> del micrófono al ${d}.</p>`,'m'+i,'cont'));
+step('mic','7. Sin puente entre filas 24 y 25','ohm','1 .','<p>Una punta en cada fila.</p>','m6','open');
+step('mic','8. Sin puente entre filas 25 y 26','ohm','1 .','<p>Una punta en cada fila.</p>','m7','open');
+box('mic','note','<h3>Pide a Claude que cargue «h01-sck»</h3><p>Con esa imagen, mientras tocas el TTP223 el pin 10 queda en 3,3 V. Mantén el dedo puesto mientras mides los pasos 9 a 11, con la negra en el riel −.</p>');
+step('mic','9. Soldadura del pin 10 de la placa','v','3.30','<p>Roja en la soldadura marcada <b>10</b>.</p>','m8','v33');
+step('mic','10. Fila 24 de la protoboard','v','3.30','<p>Roja en el contacto del cable marrón, en la fila 24.</p>','m9','v33');
+step('mic','11. Pin SCK del micrófono','v','3.30','<p>Roja en la soldadura <b>SCK</b>. El primer punto sin 3,3 V marca el corte.</p>','m10','v33');
+box('mic','note','<h3>Corrige el corte y pide cargar «h01-mic»</h3><p>Pasos 12 a 14 con la prueba del micrófono corriendo.</p>');
+step('mic','12. VDD del micrófono','v','3.30','<p>Negra en GND del micrófono, roja en VDD.</p>','m11','v33');
+step('mic','13. L/R del micrófono','v','0.00','<p>Roja en L/R.</p>','m12','zero');
+step('mic','14. SCK con reloj','v','≈ 1.60','<p>Roja en SCK. El multímetro muestra el promedio del reloj.</p>','m13','clk');
+
+box('pow','alert','<h3>Solo con un adaptador USB con VBUS accesible</h3><p>Sin él no se mide consumo: la prueba E10 queda <b>NO EJECUTADA</b>. No cortes cables.</p><p><b>Nunca</b> pongas las puntas entre VBUS y GND con la roja en 10A o la perilla en corriente: es un cortocircuito.</p>');
+const usb=(serie)=>`<div class="board"><svg viewBox="0 0 640 170" role="img" aria-label="${serie?'Multímetro en serie en el VBUS':'Puntas entre VBUS y GND del adaptador'}"><rect x="20" y="50" width="100" height="70" rx="8" fill="#c9cdd0"/>${T(70,90,'PC (USB)')}<rect x="520" y="50" width="100" height="70" rx="8" fill="#17191a"/>${T(570,90,'ESP32','style="fill:#fff"')}<rect x="200" y="30" width="240" height="115" rx="8" fill="#fbfbf8" stroke="#777"/>${T(320,160,'Adaptador USB con VBUS accesible')}<path d="M120 105H520" stroke="#111" stroke-width="5"/>${T(320,128,'GND (D+ y D− pasan directo)')}${serie?`<path d="M120 65H250M390 65H520" stroke="#d93a30" stroke-width="5"/><rect x="270" y="45" width="100" height="42" rx="6" fill="#f2c200"/>${T(320,71,'10A ⟷ COM')}<circle cx="250" cy="65" r="11" fill="#c62f27"/>${T(250,69,'R','style="fill:#fff"')}<circle cx="390" cy="65" r="11" fill="#000"/>${T(390,69,'N','style="fill:#fff"')}`:`<path d="M120 65H520" stroke="#d93a30" stroke-width="5"/>${T(320,52,'VBUS (5 V)')}<circle cx="320" cy="65" r="11" fill="#c62f27"/>${T(320,69,'R','style="fill:#fff"')}<circle cx="320" cy="105" r="11" fill="#000" stroke="#fff"/>${T(320,109,'N','style="fill:#fff"')}`}</svg></div>`;
+box('pow','','<h3>Dónde apoyar las puntas</h3><p>Pasos 1, 4 y 5: entre VBUS y GND.</p>'+usb(false)+'<p>Pasos 2 y 3: en serie, en el hueco del puente de VBUS.</p>'+usb(true));
+step('pow','1. Sin cortocircuito en el adaptador','ohm','1 .','<p>Sin USB ni placa. Mide entre VBUS y GND del adaptador.</p>','p0','open');
+step('pow','2. Multímetro en serie con VBUS','a','0.12 (ejemplo)','<p>Sin energía: pasa la roja al borne <b>10A</b>, perilla en <b>10A</b>, quita el puente de VBUS y conecta el multímetro entre sus dos extremos. Luego conecta PC y placa. Anota el fusible y límite de tiempo que indique la carátula.</p>');
+box('pow','','<h3>3. Corriente por condición (en amperios)</h3><p>Espera 2 a 5 min desde el arranque. Graba 60 s la pantalla y toma una lectura cada 5 s (13 valores).</p><div class="scroll"><table><tr><th>Condición</th><th>Mín.</th><th>Mediana</th><th>Máx.</th></tr>'+
+[['C1','Base, imagen h01-ttp-led, sin tocar'],['C2','Producto, Wi-Fi asociado, app cerrada'],['C3','Producto, app conectada'],['C4','h01-oled, borde y ojos fijos'],['C6','Producto, app conectada, aviso y ruido (sin sonido: no hay amplificador)']]
+.map(([c,d])=>'<tr><td><b>'+c+'</b> '+d+'</td>'+['mín','mediana','máx'].map(k=>{const id=c+k;log.push({id,label:c+' '+k+' (A)'});return `<td><input id="${id}" inputmode="decimal" aria-label="${c} ${k} en amperios"></td>`}).join('')+'</tr>').join('')+
+'<tr><td><b>C5</b> Sonido</td><td colspan="3" class="mut">NO EJECUTADA: falta el MAX98357A</td></tr></table></div>');
+step('pow','4. Tensión VBUS en C1','v','≈ 5.00','<p>Desconecta el USB, retira el multímetro de la serie y repón el puente. <b>Pasa la roja a VΩmA antes de tocar nada.</b> Mide entre VBUS y GND.</p>','p1');
+step('pow','5. Tensión VBUS en C6','v','≈ 5.00','<p>Igual, con la condición C6 activa.</p>','p2');
+box('pow','note','<h3>Al terminar</h3><p>Perilla en <b>OFF</b> y punta roja de vuelta en <b>VΩmA</b>.</p>');
+
+function render(){const lines=[];for(const f of log){const v=data[f.id]||'';const i=$(f.id);if(i&&i!==document.activeElement)i.value=v==='abierto'?'1 .':v;
+ let r=null;if(v&&f.kind)r=judge[f.kind](v);const s=$(f.id+'s');if(s){s.textContent=r?r[1]:'';s.className='st '+(r?r[0]:'')}
+ if(v){const sec=i.closest('section').id;lines.push(`[${sec}] ${f.label}: ${v==='abierto'?'1 . (abierto)':v}${r?' -> '+r[1]:''}`)}}
+ $('out').value=lines.join('\n')||'Todavía no hay lecturas.'}
+document.addEventListener('input',e=>{if(e.target.matches('input')){data[e.target.id]=e.target.value;save()}});
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.tab){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==t.dataset.tab);document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b===t));scrollTo(0,0)}
+ if(t.dataset.open){data[t.dataset.open]='abierto';save()}
+ if(t.id==='copy'){const fail=()=>{$('out').select();$('msg').textContent='Selecciona el texto y cópialo a mano.'};try{navigator.clipboard.writeText($('out').value).then(()=>$('msg').textContent='Copiado',fail)}catch(x){fail()}}
+ if(t.id==='clear'){if(t.dataset.sure){data={};delete t.dataset.sure;t.textContent='Borrar lecturas';save()}else{t.dataset.sure=1;t.textContent='Pulsa otra vez para borrar'}}});
+render();
+</script>
+</body>
+</html>
