@@ -69,7 +69,7 @@ internal fun ConnectionScreen(presenter: ConnectionPresenter, offerScanner: Offe
             )
         }
         if (state.busy && state.status != ConnectionStatus.CONNECTED) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (pairingBusy) FeedbackBanner("Ocupado, reintenta.", PetTone.WARNING)
+        if (pairingBusy) FeedbackBanner("La app está terminando otra operación. Reintenta en unos segundos.", PetTone.WARNING)
     }
     LocalUsbProvisioning.current?.invoke(presenter)
 
@@ -95,7 +95,7 @@ internal fun ConnectionScreen(presenter: ConnectionPresenter, offerScanner: Offe
 
         PetSection("Emparejar") {
             Text(
-                "Pide una oferta a la mascota y escanea su QR, o pega su contenido. La placa te pedirá tocar el sensor para aceptar.",
+                "Pide una oferta a la mascota y escanea su QR, o pega su contenido. Después, cuando el LED de la mascota se encienda, toca el sensor una vez antes de 15 s.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -239,25 +239,25 @@ private enum class Removal { REVOKE, FORGET }
 internal fun ConnectionStatus.label(): String = when (this) {
     ConnectionStatus.UNPAIRED -> "Escanea o pega una oferta autorizada para emparejar."
     ConnectionStatus.CONNECTING -> "Consultando la conexión…"
-    ConnectionStatus.PAIRING -> "Emparejamiento en curso. Toca el sensor cuando la placa lo solicite."
+    ConnectionStatus.PAIRING -> "Emparejamiento en curso. Cuando el LED de la mascota se encienda, toca el sensor una vez antes de 15 s."
     ConnectionStatus.CONNECTED -> "Conectado · identidad verificada"
     ConnectionStatus.REVOKING -> "Revocando el acceso…"
-    ConnectionStatus.REVOKED -> "La placa revocó este cliente."
-    ConnectionStatus.FORGOTTEN -> "Se borró el emparejamiento local."
-    ConnectionStatus.ALREADY_PAIRED -> "Ya hay un dispositivo emparejado en esta app."
-    ConnectionStatus.INVALID_OFFER -> "El QR no contiene una oferta válida para esta plataforma."
-    ConnectionStatus.OFFER_EXPIRED -> "La oferta venció. Solicita una nueva."
-    ConnectionStatus.CONFIRMATION_EXPIRED -> "Venció el plazo para tocar el sensor. Solicita una nueva oferta."
-    ConnectionStatus.PAIRING_REJECTED -> "La placa rechazó la oferta. Comprueba que siga disponible."
-    ConnectionStatus.IDENTITY_CHANGED -> "La huella de la placa no coincide. Comprueba que sea tu dispositivo."
-    ConnectionStatus.ACCESS_DENIED -> "La placa rechazó el acceso. Vuelve a consultar el estado."
-    ConnectionStatus.ACCESS_LOST -> "La placa rechazó el acceso dos veces. Se borró el emparejamiento local."
-    ConnectionStatus.OFFLINE -> "Sin conexión. Comprueba la dirección y la red local."
-    ConnectionStatus.RECONNECTING -> "Reconectando…"
-    ConnectionStatus.INVALID_RESPONSE -> "La placa devolvió una respuesta inválida."
-    ConnectionStatus.UNCONFIRMED -> "La placa no confirmó el resultado. Comprueba el estado del dispositivo."
-    ConnectionStatus.STORAGE_ERROR -> "No se pudo acceder al emparejamiento en el almacén seguro."
-    ConnectionStatus.REJECTED -> "La placa rechazó la operación."
+    ConnectionStatus.REVOKED -> "La mascota quitó el acceso de esta app. Para volver a usarla, empareja con una oferta nueva."
+    ConnectionStatus.FORGOTTEN -> "Se borró el emparejamiento en esta app. Puedes emparejar de nuevo con una oferta nueva."
+    ConnectionStatus.ALREADY_PAIRED -> "Esta app ya tiene una mascota emparejada. Olvídala antes de emparejar otra."
+    ConnectionStatus.INVALID_OFFER -> "El QR no contiene una oferta válida para esta plataforma. Pide una oferta nueva a la mascota y vuelve a escanearla."
+    ConnectionStatus.OFFER_EXPIRED -> "La oferta venció. Pide una oferta nueva a la mascota y vuelve a escanearla."
+    ConnectionStatus.CONFIRMATION_EXPIRED -> "Pasaron los 15 s sin tocar el sensor. Pide una oferta nueva a la mascota."
+    ConnectionStatus.PAIRING_REJECTED -> "La mascota rechazó la oferta. Pide una oferta nueva y vuelve a intentarlo."
+    ConnectionStatus.IDENTITY_CHANGED -> "La identidad de la mascota no coincide con la emparejada. Por seguridad no se envían órdenes. Comprueba que sea tu mascota."
+    ConnectionStatus.ACCESS_DENIED -> "La mascota rechazó el acceso. Pulsa «Reintentar ahora»; si vuelve a pasar, empareja de nuevo."
+    ConnectionStatus.ACCESS_LOST -> "La mascota rechazó el acceso dos veces y se borró el emparejamiento en esta app. Empareja de nuevo con una oferta nueva."
+    ConnectionStatus.OFFLINE -> "Sin conexión con la mascota. Comprueba que esté encendida y en la misma red, o revisa la dirección."
+    ConnectionStatus.RECONNECTING -> "Se perdió la conexión. Reconectando…"
+    ConnectionStatus.INVALID_RESPONSE -> "La mascota respondió algo que la app no entiende. Reintenta en unos segundos."
+    ConnectionStatus.UNCONFIRMED -> "No se supo si la mascota completó la operación. Pulsa «Reintentar ahora» para consultar su estado."
+    ConnectionStatus.STORAGE_ERROR -> "No se pudo leer el emparejamiento guardado en este equipo. Reintenta la lectura."
+    ConnectionStatus.REJECTED -> "La mascota rechazó la operación. Revisa su estado y vuelve a intentarlo."
 }
 
 /** Resume el estado de la conexión para el chip. */

@@ -1,0 +1,217 @@
+# Auditoría UI/UX para el informe 2 · registros de prueba
+
+Parte de #10. Resumen, decisiones y texto para el informe en [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md).
+
+## Dónde se ejecutó
+
+Todas las pruebas de esta carpeta se ejecutaron en equipos de Winderson (Kirito), no en los de Walther:
+
+- **PC:** escritorio `DESKTOP-PG6C87R`, Windows 11 Home 10.0.26300, Microsoft OpenJDK 17.0.21, Android SDK plataforma 36, ADB 37.0.4.
+- **Teléfono:** Galaxy S24 Ultra (SM-S928B), Android 17 (SDK 37), 1080×2340 a 450 dpi, navegación con tres botones. Conectado por USB con depuración autorizada.
+
+No hubo placa. El simulador del proyecto (`apps/simulator`) es un esqueleto sin servidor, así que la app del teléfono no puede llegar al panel. Los estados del panel se revisaron con la galería de escritorio y datos de muestra. Todo lo que necesita la placa queda como **NO PROBADO**: Walther lo captura en su INFINIX (ver [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md#capturas-reales-en-el-infinix)).
+
+En el teléfono se usó un usuario local ficticio creado solo para estas pruebas. Su contraseña no se documenta. En las capturas del teléfono se tapó la zona de notificaciones de la barra de estado; la hora, la batería y la señal quedan visibles porque se usan para medir el contraste.
+
+## Evidencia
+
+| Carpeta | Contenido |
+|---|---|
+| [telefono/](telefono/) | 9 capturas del S24 Ultra: acceso claro/oscuro, Conexión sin emparejar (claro y oscuro), QR inválido, letra al 200 %, letra normal, 360 dp y horizontal |
+| [escritorio/](escritorio/) | 2 capturas de la ventana de Windows: 1100×800 y angosta 420×800 |
+| [galeria/](galeria/) | 29 capturas de la galería con el código de esta rama; incluye la nueva `18b-sonido-cero-claro.png` |
+
+## Registros
+
+### R01 · Barras del sistema en tema claro y oscuro
+
+- ID de prueba / tarea: V02 UI/UX, corrección 1 de la solicitud de Walther (#10). Defectos anotados en el registro del #90.
+- Fecha, hora y responsable: 11 de diciembre de 2026, tarde (hora local), Winderson con asistencia de Claude.
+- Revisor: Walther (pendiente).
+- Commit o revisión exacta: rama `ui-ux-eva2`, commit que agrega este registro. Base: `423b5ed` (main).
+- Entorno: app Android real sin placa.
+- Hardware, sistema operativo y versiones: Galaxy S24 Ultra (SM-S928B), Android 17. APK debug compilada en `DESKTOP-PG6C87R`.
+- Condiciones iniciales, red, alimentación y permisos: APK de esta rama instalada con `adb install -r` sobre la del #90 (misma clave de depuración del PC; se conservan los datos). Usuario ficticio.
+- Comando o procedimiento reproducible: `adb shell cmd uimode night no` y `yes`; abrir la app; `adb exec-out screencap -p`; medir con `Img.java contrast` el color de la hora contra el fondo y el color de la barra de navegación.
+- Resultado esperado: iconos de la barra de estado oscuros en tema claro; barra de navegación oscura en tema oscuro.
+- Resultado observado:
+  - Tema claro, hora de la barra de estado: antes (#90) `#FEFEFE` sobre `#F5F5F2`, 1,08:1. Ahora `#494948` sobre `#F5F5F2`, 8,25:1.
+  - Tema oscuro, fondo de la barra de navegación: antes (#90) `#CBCBCB`. Ahora `#08090A`, iconos a 14,53:1.
+  - Tema oscuro, hora: `#EEEEEE` sobre `#0E0F11`, 16,53:1.
+- Estado: PASÓ EN SIMULADOR (app real en el teléfono, sin placa).
+- Evidencia: [telefono/01-acceso-claro.png](telefono/01-acceso-claro.png), [telefono/02-acceso-oscuro.png](telefono/02-acceso-oscuro.png); antes: [../ui-design-system/despues/galaxy-s24-ultra/](../ui-design-system/despues/galaxy-s24-ultra/).
+- Defecto asociado o ajuste acordado: corregido con `enableEdgeToEdge()` en `MainActivity` y el tema `Theme.PetIoT` con variante `values-night`.
+- Qué no demuestra esta prueba: no se probó en el INFINIX ni en Android anteriores a 15; el comportamiento con navegación por gestos no se revisó.
+
+### R02 · Umbral y Duración sobreviven al cambio de pestaña
+
+- ID de prueba / tarea: V02 UI/UX, corrección 1 (#10).
+- Fecha, hora y responsable: 11 de diciembre de 2026, Winderson con asistencia de Claude.
+- Revisor: Walther (pendiente).
+- Commit o revisión exacta: rama `ui-ux-eva2`, commit que agrega este registro.
+- Entorno: prueba automática en JVM.
+- Hardware, sistema operativo y versiones: `DESKTOP-PG6C87R`, Windows 11, OpenJDK 17.0.21.
+- Condiciones iniciales, red, alimentación y permisos: sin red ni placa.
+- Comando o procedimiento reproducible: `./gradlew :shared:desktopTest --tests pet.ui.PanelFormTest`.
+- Resultado esperado: lo escrito en «Umbral» y «Duración» se mantiene al pasar por Estudio, Historial, Conexión y volver a Inicio; se reinicia solo si cambia el presentador (la clave).
+- Resultado observado:
+  - Antes de implementar `PanelForm`, la prueba no compilaba (paso rojo).
+  - Con la implementación: 2 de 2 pruebas aprobadas.
+  - La misma prueba incluye un control: un `remember` dentro de la pestaña sí pierde el valor.
+  - Comprobación de mutación: al quitar la clave de `rememberSaveable`, la prueba falló como se esperaba; se restauró el código.
+- Estado: PASÓ EN SIMULADOR (prueba automática).
+- Evidencia: `apps/shared/src/desktopTest/kotlin/pet/ui/PanelFormTest.kt`.
+- Defecto asociado o ajuste acordado: corregido. El formulario vive en `PanelForm`, guardado con `rememberSaveable(presenter, saver = PanelForm.Saver)` por encima del `when` de pestañas.
+- Qué no demuestra esta prueba: no se tocó en una pantalla real con la placa; no cubre la muerte del proceso en Android (el `Saver` lo permite, pero no se probó).
+
+### R03 · Textos de ConnectionStatus y PanelFeedback
+
+- ID de prueba / tarea: V02 UI/UX, auditoría 2 (#10).
+- Fecha, hora y responsable: 11 de diciembre de 2026, Winderson con asistencia de Claude.
+- Revisor: Walther (pendiente).
+- Commit o revisión exacta: rama `ui-ux-eva2`, commit que agrega este registro.
+- Entorno: revisión de código y prueba automática en JVM; lectura del firmware sin modificarlo.
+- Hardware, sistema operativo y versiones: `DESKTOP-PG6C87R`.
+- Condiciones iniciales, red, alimentación y permisos: sin placa.
+- Comando o procedimiento reproducible: revisar cada valor de `ConnectionStatus` y de `PanelFeedback`; contrastar con el firmware (espera de confirmación de 15 000 ms con LED parpadeando cada 250 ms; emparejamiento con 15 000 ms y LED encendido); `./gradlew :shared:desktopTest --tests pet.ui.PanelPresentationTest`.
+- Resultado esperado: cada texto dice qué pasó y qué hacer ahora; los de toque dicen que hay 15 s para tocar el sensor una vez.
+- Resultado observado: se reescribieron 17 textos de Conexión y 8 del panel (lista en el documento de entrega). Las pruebas nuevas `pairingTextsMatchTheBoard` y `cancelledOrderSaysItWasNotApplied` pasan.
+- Estado: PASÓ EN SIMULADOR (prueba automática). Comparación con la placa: NO PROBADO.
+- Evidencia: [galeria/08-esperando-toque-claro.png](galeria/08-esperando-toque-claro.png) a [galeria/14-sin-confirmar-claro.png](galeria/14-sin-confirmar-claro.png); [telefono/04-conexion-qr-invalido-claro.png](telefono/04-conexion-qr-invalido-claro.png).
+- Defecto asociado o ajuste acordado: corregido en la app. Pendiente fuera de alcance: el texto «Ocupado, reintenta.» de `UsbProvisioningScreen` (aprovisionamiento por USB, código de Walther).
+- Qué no demuestra esta prueba: no comprueba que cada estado ocurra en la placa real ni que el LED se vea como dice el texto.
+
+### R04 · Sonido: «Sin lectura» frente a «0 %»
+
+- ID de prueba / tarea: V02 UI/UX, auditoría 2 (#10).
+- Fecha, hora y responsable: 11 de diciembre de 2026, Winderson con asistencia de Claude.
+- Revisor: Walther (pendiente).
+- Commit o revisión exacta: rama `ui-ux-eva2`, commit que agrega este registro.
+- Entorno: prueba automática en JVM y galería con datos de muestra.
+- Hardware, sistema operativo y versiones: `DESKTOP-PG6C87R`.
+- Condiciones iniciales, red, alimentación y permisos: sin placa.
+- Comando o procedimiento reproducible: `./gradlew :shared:desktopTest`; `./gradlew :desktopApp:runGallery --args="--capturas <ruta absoluta a docs/pruebas/eva02/ui-ux/galeria>"`.
+- Resultado esperado: sin dato se ve «Sin lectura» y no hay barra; con 0.0 se ve «0 %» con la barra vacía y la marca del umbral.
+- Resultado observado: `soundLevelText(null) == "Sin lectura"` y `soundLevelText(0.0) == "0 %"` pasan. Las capturas 18 y 18b muestran los dos casos distintos. El medidor anuncia el valor en `stateDescription` para lectores de pantalla.
+- Estado: PASÓ EN SIMULADOR.
+- Evidencia: [galeria/18-sonido-sin-lectura-claro.png](galeria/18-sonido-sin-lectura-claro.png), [galeria/18b-sonido-cero-claro.png](galeria/18b-sonido-cero-claro.png).
+- Defecto asociado o ajuste acordado: la placa de pruebas sin micrófono envía `sound_level` 0.0, así que la app mostrará «0 %», no «Sin lectura». Distinguir «sin micrófono» exige un cambio de protocolo o firmware, fuera del alcance de esta tarea. Pendiente para el equipo.
+- Qué no demuestra esta prueba: NO PROBADO con la placa.
+
+### R05 · Contraste medido en pantalla
+
+- ID de prueba / tarea: V02 UI/UX, accesibilidad (#10).
+- Fecha, hora y responsable: 11 de diciembre de 2026, Winderson con asistencia de Claude.
+- Revisor: Walther (pendiente).
+- Commit o revisión exacta: rama `ui-ux-eva2`, commit que agrega este registro.
+- Entorno: app real en el teléfono (sin placa), ventana de Windows y render de la galería.
+- Hardware, sistema operativo y versiones: Galaxy S24 Ultra; `DESKTOP-PG6C87R`.
+- Condiciones iniciales, red, alimentación y permisos: brillo y modo de color del teléfono sin cambios. La captura de pantalla toma los píxeles que dibuja la app, no lo que emite el panel físico.
+- Comando o procedimiento reproducible: `adb exec-out screencap -p` (teléfono) o captura de la ventana (escritorio); en cada zona se toman el color de texto más oscuro/claro y el de fondo más frecuente, y se calcula la razón WCAG 2.1.
+- Resultado esperado: texto normal ≥ 4,5:1; componentes no textuales ≥ 3:1.
+- Resultado observado (razón de contraste):
+
+  | Elemento | Claro | Oscuro |
+  |---|---|---|
+  | Subtítulo atenuado sobre fondo (teléfono) | 7,55 | 9,95 |
+  | Texto de cuerpo en tarjeta (teléfono) | 17,77 | 15,04 |
+  | Etiqueta de campo (teléfono) | 8,24 | 9,14 |
+  | Chip «Sin emparejar» (teléfono) | 15,17 | 13,12 |
+  | Chip «Con problemas» (teléfono) | 10,36 | no medido |
+  | Ayuda atenuada y botón «Escanear» (teléfono) | 8,24 | 9,14 |
+  | Hora en barra de estado (teléfono) | 8,25 | 16,53 |
+  | Ventana de Windows: subtítulo / cuerpo / etiqueta | 7,55 / 17,77 / 8,24 | no medido |
+  | Galería: aviso «Confirma en la mascota» | 9,68 | no medido |
+  | Galería: aviso de advertencia (cancelada) | 10,52 | no medido |
+  | Galería: chip «Conectada» | 10,19 | 10,06 |
+  | Galería: pestaña seleccionada / no seleccionada | 6,13 / 8,24 | 9,68 / 9,14 |
+  | Galería: botón «Cambiar umbral» | no medido | 16,88 |
+  | Galería: relleno de la barra de sonido contra la pista (no texto) | 5,23 | 8,45 |
+
+- Estado: PASÓ EN SIMULADOR. Todos los valores medidos superan 4,5:1 (texto) y 3:1 (no texto).
+- Evidencia: capturas de [telefono/](telefono/), [escritorio/](escritorio/) y [galeria/](galeria/).
+- Defecto asociado o ajuste acordado: ninguno nuevo. El defecto de la hora en tema claro (1,08:1) se corrigió en R01.
+- Qué no demuestra esta prueba: no mide luminancia con un fotómetro ni el panel del INFINIX; los estados del panel se midieron en el render de escritorio, no en el teléfono.
+
+### R06 · Letra al 200 %, objetivos de 48 dp, 360 dp, horizontal y tema oscuro (teléfono)
+
+- ID de prueba / tarea: V02 UI/UX, accesibilidad (#10).
+- Fecha, hora y responsable: 11 de diciembre de 2026, Winderson con asistencia de Claude.
+- Revisor: Walther (pendiente).
+- Commit o revisión exacta: rama `ui-ux-eva2`, commit que agrega este registro.
+- Entorno: app real en el teléfono, sin placa.
+- Hardware, sistema operativo y versiones: Galaxy S24 Ultra, Android 17.
+- Condiciones iniciales, red, alimentación y permisos: valores originales del teléfono: `font_scale` 1.0, tema oscuro, rotación 0, autorrotación desactivada, densidad 450.
+- Comando o procedimiento reproducible:
+  - Letra: `adb shell settings put system font_scale 2.0`.
+  - 360 dp: `adb shell wm density 480` (1080 px / 3 = 360 dp).
+  - Horizontal: `adb shell settings put system user_rotation 1`.
+  - Tema: `adb shell cmd uimode night yes|no`.
+  - Objetivos táctiles: `adb shell uiautomator dump` y conversión de los límites de cada elemento clicable a dp.
+  - Al terminar se restauró todo y se verificó: `font_scale` 1.0, modo noche 2, rotación 0, autorrotación 0, densidad 450 (`wm density reset`).
+- Resultado esperado: sin texto cortado ni solapado; todos los elementos clicables de al menos 48×48 dp.
+- Resultado observado:
+  - Letra al 200 %, primer intento: el título «Conexión con la mascota» se partía a mitad de palabra («Conexió/n») y el encabezado «Pet IoT» se dividía en dos líneas, porque el chip ocupaba el ancho. Se observó en pantalla; esa captura no se guardó. Se corrigió con `FlowRow` (el chip baja a otra línea cuando no cabe) en `PetSection`, el encabezado del panel y el de la app. Después de corregir: título entero y chip debajo (06). Con letra normal, el chip sigue a la derecha (07).
+  - Objetivos táctiles: todos los elementos clicables de Acceso y Conexión miden ≥ 48×48 dp a 450 dpi y también a 360 dp.
+  - 360 dp: sin cortes; el chip de la sección pasa debajo del título (08).
+  - Horizontal: el contenido se centra con ancho máximo, sin cortes (09).
+  - Tema oscuro: Acceso y Conexión correctos (02, 05).
+- Estado: PASÓ EN SIMULADOR (después de la corrección de 200 %).
+- Evidencia: [telefono/](telefono/) 02, 05, 06, 07, 08 y 09.
+- Defecto asociado o ajuste acordado: corregido (título partido con letra grande).
+- Qué no demuestra esta prueba: el panel (Inicio, Estudio, Historial) no se pudo abrir en el teléfono sin placa; con letra al 200 % solo se revisó en la galería (`*-texto-200.png`).
+
+### R07 · Ventana de escritorio
+
+- ID de prueba / tarea: V02 UI/UX, auditoría 2 (#10).
+- Fecha, hora y responsable: 11 de diciembre de 2026, Winderson con asistencia de Claude.
+- Revisor: Walther (pendiente).
+- Commit o revisión exacta: rama `ui-ux-eva2`, commit que agrega este registro.
+- Entorno: app de escritorio real, sin placa.
+- Hardware, sistema operativo y versiones: `DESKTOP-PG6C87R`, Windows 11.
+- Condiciones iniciales, red, alimentación y permisos: en este PC no hay usuario local de la app; la app abre «Crea el usuario local».
+- Comando o procedimiento reproducible: `./gradlew :desktopApp:run`; captura de la ventana a 1100×800 y redimensionada a 420×800.
+- Resultado esperado: acceso legible y sin cortes en ventana normal y angosta.
+- Resultado observado: correcto en ambos tamaños; contraste medido en R05.
+- Estado: PASÓ EN SIMULADOR.
+- Evidencia: [escritorio/01-acceso-ventana-1100x800.png](escritorio/01-acceso-ventana-1100x800.png), [escritorio/02-acceso-ventana-angosta-420x800.png](escritorio/02-acceso-ventana-angosta-420x800.png).
+- Defecto asociado o ajuste acordado: ninguno.
+- Qué no demuestra esta prueba: no se creó un usuario local en este PC para no escribir en el almacén de credenciales de Windows, así que la pantalla de Conexión de escritorio no se recorrió. Panel de escritorio: NO PROBADO (sin placa).
+
+### R08 · TalkBack
+
+- ID de prueba / tarea: V02 UI/UX, accesibilidad (#10).
+- Fecha, hora y responsable: 11 de diciembre de 2026, Winderson con asistencia de Claude.
+- Revisor: Walther (pendiente).
+- Commit o revisión exacta: rama `ui-ux-eva2`.
+- Entorno: no ejecutada.
+- Hardware, sistema operativo y versiones: Galaxy S24 Ultra (TalkBack instalado, desactivado).
+- Condiciones iniciales, red, alimentación y permisos: no se activó TalkBack en el teléfono de uso personal desde una sesión remota, porque cambia todos los gestos del teléfono.
+- Comando o procedimiento reproducible: manual, con la lista de [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md#talkback-lista-para-probar-a-mano).
+- Resultado esperado: cada control se anuncia con nombre, función y estado.
+- Resultado observado: solo revisión indirecta con `uiautomator`: la cara de la mascota y «Cerrar sesión» tienen descripción; los botones tienen texto visible; el medidor de sonido expone el valor como `stateDescription`.
+- Estado: NO EJECUTADA (NO PROBADO con lector de pantalla).
+- Evidencia: ninguna.
+- Defecto asociado o ajuste acordado: pendiente, hacerlo a mano.
+- Qué no demuestra esta prueba: no demuestra que la lectura con TalkBack sea correcta.
+
+### R09 · Panel con datos reales y confirmación con el toque
+
+- ID de prueba / tarea: V02 UI/UX, auditoría 2 (#10).
+- Fecha, hora y responsable: 11 de diciembre de 2026, Winderson.
+- Revisor: Walther.
+- Commit o revisión exacta: rama `ui-ux-eva2`.
+- Entorno: no ejecutada (requiere placa).
+- Hardware, sistema operativo y versiones: no aplica.
+- Condiciones iniciales, red, alimentación y permisos: no hay placa en el equipo de Winderson.
+- Comando o procedimiento reproducible: pasos y lista de capturas para el INFINIX en [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md#capturas-reales-en-el-infinix).
+- Resultado esperado: el panel muestra datos reales, la placa confirma con un toque y los textos coinciden con lo que hace el LED.
+- Resultado observado: ninguno.
+- Estado: NO PROBADO.
+- Evidencia: solo galería con datos de muestra.
+- Defecto asociado o ajuste acordado: Walther toma las capturas reales.
+- Qué no demuestra esta prueba: nada de lo anterior está demostrado con la placa.
+
+### R10 · Compilación y pruebas automáticas
+
+Las cifras de la verificación completa están en [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md#verificación).

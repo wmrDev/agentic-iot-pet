@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,7 +65,12 @@ fun StatusChip(status: PetLinkStatus, modifier: Modifier = Modifier) {
     }
 }
 
-/** Tarjeta con título de sección. El título se marca como encabezado para la navegación por lector. */
+/**
+ * Tarjeta con título de sección. El título se marca como encabezado para la navegación por lector.
+ * Si el título y [trailing] no caben en una línea (letra grande, pantalla angosta), [trailing]
+ * baja a la línea siguiente en vez de partir el título a mitad de palabra.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PetSection(
     title: String,
@@ -79,12 +86,13 @@ fun PetSection(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(spacing.lg), verticalArrangement = Arrangement.spacedBy(spacing.md)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                 trailing?.invoke()
             }
             content()
@@ -170,6 +178,7 @@ fun SoundMeter(level: Double?, threshold: Double?, modifier: Modifier = Modifier
     Column(
         modifier.fillMaxWidth().semantics(mergeDescendants = true) {
             if (level != null) progressBarRangeInfo = ProgressBarRangeInfo(level.toFloat().coerceIn(0f, 1f), 0f..1f)
+            stateDescription = soundLevelText(level)
         },
         verticalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
@@ -221,7 +230,7 @@ fun ConfirmOnPetBanner(message: String, modifier: Modifier = Modifier) {
                 Text("Confirma en la mascota", style = MaterialTheme.typography.titleMedium)
                 Text(message, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    "Toca el sensor de la placa. La app no puede confirmarlo por ti.",
+                    "El LED de la mascota parpadea: toca el sensor una vez antes de 15 s. La app no puede confirmarlo por ti.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

@@ -3,6 +3,8 @@ package pet.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -110,6 +112,7 @@ private fun ConnectedPet(
 }
 
 /** Encabezado de las pantallas con sesión: nombre, estado y cerrar sesión. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppHeader(status: PetLinkStatus, logout: () -> Unit) {
     val spacing = PetTheme.spacing
@@ -118,8 +121,16 @@ private fun AppHeader(status: PetLinkStatus, logout: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
-        Text("Pet IoT", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
-        StatusChip(status)
+        // Con letra grande el chip baja bajo el nombre; cerrar sesión queda siempre a la derecha.
+        FlowRow(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Pet IoT", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+            StatusChip(status)
+        }
         IconButton(onClick = logout) { PetIcon(PetGlyph.LOGOUT, contentDescription = "Cerrar sesión") }
     }
 }

@@ -32,8 +32,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +82,28 @@ enum class PanelTab(val label: String, val glyph: PetGlyph) {
 }
 
 /**
+ * Texto que se está escribiendo en «Umbral» y «Duración». Vive sobre las pestañas para que
+ * cambiar de pestaña no lo borre, y se guarda con el estado de la Activity (rotación).
+ */
+@Stable
+class PanelForm(threshold: String = "", duration: String = DEFAULT_DURATION) {
+    var threshold by mutableStateOf(threshold)
+    var duration by mutableStateOf(duration)
+
+    companion object {
+        const val DEFAULT_DURATION = "25"
+        val Saver: Saver<PanelForm, Any> = Saver(
+            save = { listOf(it.threshold, it.duration) },
+            restore = { saved -> (saved as List<*>).let { PanelForm(it[0] as String, it[1] as String) } },
+        )
+    }
+}
+
+/** Un formulario por [key]: con la misma clave que antes (el presentador), otra mascota empieza vacía. */
+@Composable
+fun rememberPanelForm(key: Any?): PanelForm = rememberSaveable(key, saver = PanelForm.Saver) { PanelForm() }
+
+/**
  * Envoltorio con estado: conecta [PanelPresenter] con [PanelContent]. No agrega lógica;
  * cada acción llama al mismo método del presentador que llamaba la pantalla anterior.
  */
@@ -104,12 +128,13 @@ internal fun PanelScreen(
         onSetThreshold = { value -> scope.launch { presenter.setThreshold(value) } },
         onLogout = onLogout,
         connectionTab = connectionTab,
+        form = rememberPanelForm(presenter),
     )
 }
 
 /**
- * Panel sin estado de negocio: todo sale de [view] y [online]. Solo recuerda el texto que
- * se escribe en los campos. Es lo que muestra la galería de estados.
+ * Panel sin estado de negocio: todo sale de [view] y [online]. El texto de los campos está
+ * en [form]. Es lo que muestra la galería de estados.
  */
 @Composable
 fun PanelContent(
@@ -122,6 +147,7 @@ fun PanelContent(
     onSetThreshold: (String) -> Unit,
     onLogout: (() -> Unit)? = null,
     connectionTab: @Composable () -> Unit = {},
+    form: PanelForm = rememberPanelForm(Unit),
 ) {
     val status = panelLinkStatus(view, online)
     Scaffold(
@@ -140,10 +166,11 @@ fun PanelContent(
             }
         },
     ) { padding ->
-        PanelBody(view, online, tab, padding, onAction, onStartStudy, onSetThreshold, connectionTab)
+        PanelBody(view, online, tab, padding, form, onAction, onStartStudy, onSetThreshold, connectionTab)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PanelHeader(status: PetLinkStatus, onLogout: (() -> Unit)?) {
     val spacing = PetTheme.spacing
@@ -153,12 +180,16 @@ private fun PanelHeader(status: PetLinkStatus, onLogout: (() -> Unit)?) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
-            Text(
-                "Pet IoT",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            StatusChip(status)
+            // Con letra grande el chip baja bajo el nombre; cerrar sesión queda siempre a la derecha.
+            FlowRow(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Pet IoT", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                StatusChip(status)
+            }
             if (onLogout != null) {
                 IconButton(onClick = onLogout) { PetIcon(PetGlyph.LOGOUT, contentDescription = "Cerrar sesión") }
             }
@@ -172,6 +203,7 @@ private fun PanelBody(
     online: Boolean,
     tab: PanelTab,
     padding: PaddingValues,
+    form: PanelForm,
     onAction: (PanelAction) -> Unit,
     onStartStudy: (String) -> Unit,
     onSetThreshold: (String) -> Unit,
@@ -187,8 +219,8 @@ private fun PanelBody(
         // Avisos arriba en todas las pestañas: la respuesta a una orden se ve desde cualquiera.
         PanelNotices(view)
         when (tab) {
-            PanelTab.HOME -> HomeTab(view, online, onAction, onSetThreshold)
-            PanelTab.STUDY -> StudyTab(view, online, onAction, onStartStudy)
+            PanelTab.HOME -> HomeTab(view, online, form, onAction, onSetThreshold)
+            PanelTab.STUDY -> StudyTab(view, online, form, onAction, onStartStudy)
             PanelTab.HISTORY -> HistoryTab(view)
             PanelTab.CONNECTION -> Column(
                 Modifier.widthIn(max = spacing.contentMaxWidth).fillMaxWidth(),
@@ -207,7 +239,7 @@ private fun PanelNotices(view: PanelViewState) {
         else FeedbackBanner(text, view.feedbackTone())
     }
     if (view.releaseUnconfirmed) {
-        FeedbackBanner("No se confirmó la liberación del permiso. El permiso vence en la mascota.", PetTone.WARNING)
+        FeedbackBanner("No se confirmó la liberación del permiso. El permiso vencerá por sí solo en la mascota; no hace falta hacer nada.", PetTone.WARNING)
     }
 }
 
@@ -220,13 +252,13 @@ internal fun PanelViewState.controlsEnabled(online: Boolean): Boolean =
 private fun HomeTab(
     view: PanelViewState,
     online: Boolean,
+    form: PanelForm,
     onAction: (PanelAction) -> Unit,
     onSetThreshold: (String) -> Unit,
 ) {
     val spacing = PetTheme.spacing
     val snapshot = view.snapshot
     val enabled = view.controlsEnabled(online)
-    var threshold by remember { mutableStateOf("") }
 
     PetCard(
         mood = snapshot?.expression?.toMood(),
@@ -241,12 +273,13 @@ private fun HomeTab(
     }
 
     PetSection("Sonido y avisos") {
-        if (snapshot != null) SoundMeter(snapshot.soundLevel, snapshot.soundThreshold)
+        // Siempre visible: sin datos dice «Sin lectura», que no es lo mismo que «0 %».
+        SoundMeter(snapshot?.soundLevel, snapshot?.soundThreshold)
         Text("Modo de aviso: ${alertModeText(snapshot?.alertMode)}", style = MaterialTheme.typography.bodyLarge)
         HorizontalDivider()
         OutlinedTextField(
-            value = threshold,
-            onValueChange = { threshold = it.take(16) },
+            value = form.threshold,
+            onValueChange = { form.threshold = it.take(16) },
             modifier = Modifier.fillMaxWidth(),
             enabled = enabled,
             singleLine = true,
@@ -254,7 +287,7 @@ private fun HomeTab(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             isError = view.feedback == PanelFeedback.INVALID_THRESHOLD,
         )
-        Button(enabled = enabled, onClick = { onSetThreshold(threshold) }, modifier = PrimaryButtonModifier) {
+        Button(enabled = enabled, onClick = { onSetThreshold(form.threshold) }, modifier = PrimaryButtonModifier) {
             Text("Cambiar umbral")
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.sm), verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
@@ -282,13 +315,13 @@ private fun HomeTab(
 private fun StudyTab(
     view: PanelViewState,
     online: Boolean,
+    form: PanelForm,
     onAction: (PanelAction) -> Unit,
     onStartStudy: (String) -> Unit,
 ) {
     val spacing = PetTheme.spacing
     val study = view.snapshot?.study
     val enabled = view.controlsEnabled(online)
-    var duration by remember { mutableStateOf("25") }
 
     PetSection("Temporizador de estudio") {
         when {
@@ -331,8 +364,8 @@ private fun StudyTab(
             }
         } else {
             OutlinedTextField(
-                value = duration,
-                onValueChange = { duration = it.take(3) },
+                value = form.duration,
+                onValueChange = { form.duration = it.take(3) },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = enabled,
                 singleLine = true,
@@ -340,7 +373,7 @@ private fun StudyTab(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 isError = view.feedback == PanelFeedback.INVALID_DURATION,
             )
-            Button(enabled = enabled, onClick = { onStartStudy(duration) }, modifier = PrimaryButtonModifier) {
+            Button(enabled = enabled, onClick = { onStartStudy(form.duration) }, modifier = PrimaryButtonModifier) {
                 Text("Iniciar estudio")
             }
         }
@@ -429,14 +462,14 @@ internal fun PanelViewState.feedbackText(): String? = when (feedback) {
     }
     PanelFeedback.APPLIED -> "La mascota aplicó la orden."
     PanelFeedback.REJECTED -> when (rejection) {
-        ErrorCode.BUSY -> "Otro cliente tiene el permiso de control."
-        ErrorCode.WRONG_PHASE -> "La orden no corresponde a la fase de estudio actual."
-        ErrorCode.CONFIRMATION_BUSY -> "Ya hay una confirmación pendiente en la mascota."
-        ErrorCode.INVALID_MESSAGE -> "La mascota rechazó los valores de la orden."
-        else -> "La mascota rechazó la orden."
+        ErrorCode.BUSY -> "Otro equipo está controlando la mascota. Espera a que termine y vuelve a intentarlo."
+        ErrorCode.WRONG_PHASE -> "La orden no corresponde a la fase de estudio actual. Revisa el estado del temporizador."
+        ErrorCode.CONFIRMATION_BUSY -> "La mascota ya espera otra confirmación. Tócala o espera 15 s y vuelve a intentarlo."
+        ErrorCode.INVALID_MESSAGE -> "La mascota rechazó los valores de la orden. Revisa lo que escribiste."
+        else -> "La mascota rechazó la orden. Vuelve a intentarlo."
     }
-    PanelFeedback.CANCELLED -> "La confirmación se canceló."
-    PanelFeedback.UNCONFIRMED -> "No se pudo confirmar el resultado de la orden."
+    PanelFeedback.CANCELLED -> "La orden no se aplicó: no se tocó el sensor a tiempo o se canceló. Puedes enviarla de nuevo."
+    PanelFeedback.UNCONFIRMED -> "No se supo si la mascota aplicó la orden. Revisa su estado antes de repetirla."
     null -> null
 }
 

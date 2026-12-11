@@ -34,6 +34,7 @@ El panel con datos solo aparece con una mascota emparejada; sus estados se docum
 - Hardware, sistema operativo y versiones:
   - CI: GitHub Actions `windows-2025`, job `gradle` en verde sobre `30812c5`.
   - Equipo local: Windows 11 Home 10.0.26300, Microsoft OpenJDK 17.0.21, Android SDK plataforma 36 y Build Tools 35.0.0, ADB 37.0.4.
+    - Aclaración agregada después (rama `ui-ux-eva2`): ese equipo es el PC de escritorio de Winderson (Kirito), `DESKTOP-PG6C87R`, no el de Walther. El teléfono también es de Winderson.
   - Teléfono: Galaxy S24 Ultra (SM-S928B), Android 17 (SDK 37), pantalla 1080×2340 a 450 dpi.
 - Condiciones iniciales, red, alimentación y permisos: sin placa. Sin red hacia la mascota. Teléfono por USB con depuración USB autorizada. Se desinstaló la versión anterior de la app (firmada con otra clave de depuración) y se instaló la APK de esta rama sin datos previos. El tema y el tamaño de letra del sistema se cambiaron por `adb` solo para las capturas y se restauraron después (letra 1.0, tema oscuro).
 - Comando o procedimiento reproducible:
