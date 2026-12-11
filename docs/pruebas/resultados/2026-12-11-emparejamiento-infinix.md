@@ -1,0 +1,26 @@
+# Registro de prueba · Emparejamiento del INFINIX con la placa y apertura del puerto USB
+
+- ID de prueba / tarea: alta real con la placa y primera prueba integrada con el INFINIX (E02 alta, E03 lectura parcial; E01 sigue parcial). Parte de #29.
+- Fecha y responsable: 11 de diciembre de 2026 (tarde; capturas del INFINIX a las 17:28), Walther (toques en el sensor y capturas) con Claude. Revisor: pendiente.
+- Commit o revisión exacta: `main` en `b67abd3` (incluye #91) más el cambio de `apps/shared/src/desktopMain/kotlin/pet/provisioning/SerialPort.kt` de la rama `fix/benchpair-espera-arranque`. Firmware: `prueba_usb.bin` SHA-256 `8D22B62C731850F088DB398FB8F1CA3296666A323479AAD745CF1CFF1D6C4E27`, con el micrófono desactivado en la configuración local de compilación (ver el registro [parpadeo e I2S](2026-12-11-oled-parpadeo-i2s.md)). APK: la instalada por la mañana (SHA-256 `04638facb02606d0898ee518c1d1271a446edeadf8ad4870a25c91972139bac4`, versión 0.1.0, minSdk 26); no se reinstaló.
+- Entorno: físico, integrado Android↔placa. ESP32-S3 SuperMini con OLED, TTP223 y LED (sin INMP441 ni MAX98357A); PC con Windows 11 y ESP-IDF 5.5.6; INFINIX X6731 (Android 14). PC, placa (192.168.1.103) e INFINIX en el router `HUAWEI-dX7z`. La placa tenía el Wi-Fi guardado de antes; la clave no se registra aquí.
+- Procedimiento: sostener el TTP223 al arrancar la placa y ejecutar `.\gradlew.bat :shared:benchPair --console=plain`. La herramienta abre `COM12`, pide la oferta por USB, empareja un cliente de PC (toque de 15 s), crea y revoca un segundo cliente (toque) y abre un QR de un solo uso que se escanea con el INFINIX (60 s y un toque). Tiempos usados: sostener unos 25 s, soltar y tocar cuando el LED parpadea.
+- Resultado esperado: la placa emite la oferta por USB, aceptan el emparejamiento el PC y el INFINIX, y la app del INFINIX muestra el estado de la placa con la identidad verificada.
+- Resultado observado:
+  - **Puerto USB.** Con el código anterior, `benchPair` falló dos veces: `PROVISIONING_INACTIVE` (sin toque en el arranque) y `TIMEOUT` (dos veces, la segunda con 4 s de espera tras abrir). Un programa de prueba con `jSerialComm` 2.11.4 mostró que al abrir `COM12` la placa queda en el ROM, en modo de descarga: banner `ESP-ROM:esp32s3-20210327` con `boot:0x23 (DOWNLOAD(USB/UART0))` y «waiting for download», sin ningún `Heartbeat` en 9 s. Soltar DTR/RTS después de abrir no lo arregló; sí lo arregló soltar ambos, pulsar RTS 200 ms y esperar: 5 `Heartbeat` en 9 s. Con el cambio en `SerialPort.kt` (esa secuencia y 4 s de espera) la herramienta obtuvo la oferta.
+  - **Primer intento con el código corregido.** La placa recibió la solicitud de emparejamiento por HTTPS y la rechazó con `CONFIRMATION_EXPIRED`: el toque de confirmación no llegó en 15 s (aviso tardío; se repitió con tiempos fijos).
+  - **Segundo intento.** `pairing applied` para el cliente de PC; `pairing applied` para el segundo cliente (creado y revocado por la herramienta); «Android emparejado»; archivo `conformance.properties` escrito en `simulator/local-data/` (ignorado por Git; no se copia su contenido).
+  - **App del INFINIX** (dos capturas de Walther, no versionadas): «Conectada · identidad verificada»; expresión «En reposo»; nivel de sonido relativo 0 %; umbral activo 50 %; modo de aviso automático; temporizador de estudio «En curso» 2:53 / 25:00 con botones Pausar y Terminar; historial «últimos eventos por arranque» con eventos «Toque» (14 en la captura) y «Estudio · En curso» y «Estudio · Terminada». Walther tocó el sensor durante el emparejamiento; no se contrastó el número de toques con el de eventos.
+- Estado:
+  - Emparejamiento del INFINIX con la placa real por QR: PASÓ EN HARDWARE.
+  - Primera lectura de estado y de historial en el INFINIX contra la placa: PASÓ EN HARDWARE (observación en capturas; sin comparar valores con el log de la placa).
+  - Apertura del puerto USB desde Windows: PASÓ EN HARDWARE con `benchPair` tras el cambio; FALLÓ con el código anterior. La app de escritorio «Alta por USB» no se ha vuelto a probar.
+  - E01 (permisos, reinstalación): NO EJECUTADA. E04–E09 y E11: NO EJECUTADAS.
+- Evidencia: capturas del INFINIX en poder de Walther (no versionadas); salida de `benchPair` y logs de la sesión en la carpeta temporal (no versionados).
+- Defecto asociado: `openSerialPort` dejaba la placa en modo de descarga al abrir el puerto (corregido en la rama indicada; falta que lo revise el equipo y probarlo con la app de escritorio).
+- Qué no demuestra esta prueba:
+  - **Sonido.** El 0 % del nivel de sonido se ve con el micrófono desactivado: no prueba que el nivel funcione.
+  - **Cambios protegidos.** El toque de confirmación del emparejamiento no es la prueba E05 de confirmación de cambios protegidos.
+  - **Estudio.** El temporizador del INFINIX se vio en curso, pero no se probó Pausar, Terminar ni la recuperación; el reinicio con sesión activa sigue NO EJECUTADO.
+  - **Cobertura.** Que el micrófono, E08 y E09 pasen ni la conformidad completa (`:simulator:conformance`, que pide reiniciar la placa antes).
+  - **Corrección del cambio.** `openSerialPort` no tiene prueba automática: es código de enlace con el hardware y solo se comprobó con la placa.
