@@ -22,6 +22,7 @@
 
 static const char *const TAG = "PET_OLED";
 static uint8_t s_framebuffer[OLED_PAGES][OLED_WIDTH];
+static int s_failed_step; // page * 2 + (0 = address command, 1 = pixel data) of the last failed transfer
 
 static void pixel(int x, int y, bool on)
 {
@@ -144,11 +145,13 @@ static esp_err_t flush(i2c_master_dev_handle_t dev)
         const uint8_t address[] = {0x00, 0xB0 | page, OLED_COL_OFFSET, 0x10};
         esp_err_t err = i2c_master_transmit(dev, address, sizeof(address), I2C_TIMEOUT_MS);
         if (err != ESP_OK) {
+            s_failed_step = page * 2;
             return err;
         }
         memcpy(data + 1, s_framebuffer[page], OLED_WIDTH);
         err = i2c_master_transmit(dev, data, sizeof(data), I2C_TIMEOUT_MS);
         if (err != ESP_OK) {
+            s_failed_step = page * 2 + 1;
             return err;
         }
     }
@@ -173,7 +176,8 @@ static void oled_task(void *arg)
                 last = expression;
                 last_open = open_pct;
             } else if (!failed) {
-                ESP_LOGW(TAG, "OLED write failed: %s", esp_err_to_name(err));
+                ESP_LOGW(TAG, "OLED write failed: %s (page %d, %s)", esp_err_to_name(err),
+                         s_failed_step / 2, s_failed_step % 2 ? "data" : "address");
             }
             failed = err != ESP_OK;
         }
