@@ -100,10 +100,31 @@ class PanelPresentationTest {
     @Test
     fun rejectionsKeepTheirOwnText() {
         fun text(code: ErrorCode) = PanelViewState(feedback = PanelFeedback.REJECTED, rejection = code).feedbackText()
-        assertEquals("Otro cliente tiene el permiso de control.", text(ErrorCode.BUSY))
-        assertEquals("La orden no corresponde a la fase de estudio actual.", text(ErrorCode.WRONG_PHASE))
-        assertEquals("Ya hay una confirmación pendiente en la mascota.", text(ErrorCode.CONFIRMATION_BUSY))
+        assertEquals("Otro equipo está controlando la mascota. Espera a que termine y vuelve a intentarlo.", text(ErrorCode.BUSY))
+        assertEquals(
+            "La orden no corresponde a la fase de estudio actual. Revisa el estado del temporizador.",
+            text(ErrorCode.WRONG_PHASE),
+        )
+        assertEquals(
+            "La mascota ya espera otra confirmación. Tócala o espera 15 s y vuelve a intentarlo.",
+            text(ErrorCode.CONFIRMATION_BUSY),
+        )
         assertNull(PanelViewState().feedbackText())
+    }
+
+    @Test
+    fun cancelledOrderSaysItWasNotApplied() {
+        val text = PanelViewState(feedback = PanelFeedback.CANCELLED).feedbackText()!!
+        assertTrue(text.startsWith("La orden no se aplicó"), text)
+        assertTrue("enviarla de nuevo" in text, text)
+    }
+
+    @Test
+    fun pairingTextsMatchTheBoard() {
+        // Firmware: el LED se enciende y hay 15 s (TOUCH_MS) para un toque al emparejar.
+        val pairing = ConnectionStatus.PAIRING.label()
+        assertTrue("LED" in pairing && "15 s" in pairing && "una vez" in pairing, pairing)
+        assertTrue("15 s" in ConnectionStatus.CONFIRMATION_EXPIRED.label())
     }
 
     @Test
@@ -140,6 +161,7 @@ class PanelPresentationTest {
     @Test
     fun soundAndTimerTexts() {
         assertEquals("Sin lectura", soundLevelText(null))
+        assertEquals("0 %", soundLevelText(0.0), "0 % es una lectura, no «Sin lectura»")
         assertEquals("42 %", soundLevelText(0.42))
         assertEquals("100 %", percentText(1.0))
         assertEquals("25:00", clockText(1_500_000))

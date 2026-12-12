@@ -168,6 +168,10 @@ val samples: List<Sample> = listOf(
         PanelViewState(snapshot = snapshot(Expression.IDLE, soundLevel = null), history = history),
     ),
     Sample(
+        "18b-sonido-cero", "Sonido en 0 % (lectura real, no «Sin lectura»)",
+        PanelViewState(snapshot = snapshot(Expression.IDLE, soundLevel = 0.0), history = history),
+    ),
+    Sample(
         "19-placa-sin-panel", "Placa sin controles del panel",
         PanelViewState(snapshot = snapshot(study = null, alertMode = null, soundLevel = null, soundThreshold = null)),
     ),

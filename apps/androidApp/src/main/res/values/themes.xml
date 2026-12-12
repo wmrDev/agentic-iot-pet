@@ -1,0 +1,7 @@
+<resources>
+    <!-- Ventana antes de que Compose dibuje: mismo fondo que PetTheme (claro). -->
+    <style name="Theme.PetIoT" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/pet_paper</item>
+    </style>
+    <color name="pet_paper">#F5F5F2</color>
+</resources>
