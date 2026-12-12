@@ -98,7 +98,7 @@ Panel (`PanelScreen.kt` y `PetComponents.kt`):
 | 14 | El campo «Contenido del QR» está enmascarado como contraseña: con lector de pantalla no se puede comprobar qué se pegó | Baja | Pendiente: decisión del equipo |
 | 13 | Panel con datos reales y confirmación con el toque sin probar | Alta para la entrega | Pendiente: capturas en el INFINIX |
 | 15 | El rechazo `CONFIRMATION_BUSY` decía «Tócala»: ese toque aprobaría la confirmación pendiente, que puede ser de otro equipo (revisión del #93) | Alta | Corregido, con prueba automática y [captura 12](../pruebas/eva02/ui-ux/galeria/12-rechazada-confirmation-busy-claro.png) regenerada |
-| 16 | Con `enableEdgeToEdge()` la ventana no se encoge al abrir el teclado y el panel no restaba su alto: el teclado podía tapar «Umbral» o «Cambiar umbral» (revisión del #93, visto leyendo el código) | Media | Corregido en código (`consumeWindowInsets` + `imePadding` en el cuerpo del panel); **NO PROBADO** en teléfono ni emulador: no había equipo conectado ni emulador instalado |
+| 16 | Con `enableEdgeToEdge()` la ventana no se encoge al abrir el teclado y el panel no restaba su alto: el teclado podía tapar «Umbral» o «Cambiar umbral» (revisión del #93, visto leyendo el código) | Media | Corregido en código (`consumeWindowInsets` + `imePadding` en el cuerpo del panel); **NO PROBADO**: instalada en el Galaxy S24 Ultra, pero sin placa no se llega a «Umbral» activo (R11). Captura pendiente en el INFINIX |
 
 ## Puntos de mejora que quedan
 
@@ -207,6 +207,7 @@ Antes de subirlas, revisa que no se vean notificaciones, nombres de red, direcci
 | Esperando el toque | [ ] | [ ] | Enviar una orden y capturar antes de tocar el sensor |
 | Historial con brecha | [ ] | [ ] | Con la app cerrada, generar más eventos de los que guarda la placa (64) y volver a abrir |
 | Sin conexión | [ ] | [ ] | Apagar la placa o quitarle la red con la app abierta |
+| Teclado sobre «Umbral» (vertical y horizontal) | [ ] | — | Conectada, en Inicio tocar «Umbral»; el campo y «Cambiar umbral» deben verse por encima del teclado (problema 16, R11). Requiere la APK de `fix/ui-ux-eva2-revision` o de `main` cuando se una |
 | Identidad cambiada | [ ] | [ ] | Solo si puedes reaprovisionar la placa con otra identidad sin volver a emparejar; si no, déjalo sin marcar y anótalo |
 
 Anota en cada registro el modelo exacto del INFINIX, la versión de Android y el commit de la placa.

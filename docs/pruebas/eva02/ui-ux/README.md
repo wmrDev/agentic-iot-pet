@@ -241,3 +241,22 @@ En el teléfono se usó un usuario local ficticio creado solo para estas pruebas
 ### R10 · Compilación y pruebas automáticas
 
 Las cifras de la verificación completa están en [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md#verificación).
+
+### R11 · Teclado sobre «Umbral» con edge-to-edge
+
+- ID de prueba / tarea: arreglo 2 de la revisión del #93, pedido en el issue #19.
+- Fecha, hora y responsable: 11 de diciembre de 2026, 23:04 (hora local), Winderson con asistencia de Claude.
+- Revisor: Walther (pendiente).
+- Commit o revisión exacta: rama `fix/ui-ux-eva2-revision`, `f679238` (base `3426540`, main).
+- Entorno: app Android real sin placa.
+- Hardware, sistema operativo y versiones: Galaxy S24 Ultra (SM-S928B), Android 17. APK debug compilada en `DESKTOP-PG6C87R`.
+- Condiciones iniciales, red, alimentación y permisos: APK de `f679238` instalada con `adb install -r` sobre la anterior (misma clave; no se desinstaló ni se borraron datos). La app abrió en Acceso: no hay emparejamiento guardado en el teléfono.
+- Comando o procedimiento reproducible: en Inicio del panel, tocar «Umbral» en vertical y en horizontal y capturar con `adb exec-out screencap -p`.
+- Resultado esperado: el campo «Umbral» y el botón «Cambiar umbral» quedan por encima del teclado.
+- Resultado observado: no se pudo llegar al campo con el teclado abierto.
+  - El panel solo aparece con una mascota emparejada. El repositorio no tiene un simulador ejecutable que se pueda emparejar desde el teléfono: `:simulator:run` solo imprime un aviso, `HttpsDeviceServer` no atiende `POST /v1/pair` y `PairingDevice` solo se usa dentro de las pruebas automáticas.
+  - Aunque hubiera un emparejamiento guardado con la placa apagada, el panel abre sin conexión con «Umbral» desactivado (`controlsEnabled` exige enlace), así que el teclado no se abre.
+- Estado: NO PROBADO.
+- Evidencia: ninguna captura del caso. El cambio de código está en `PanelScreen.kt` (`consumeWindowInsets(padding).imePadding()` en el cuerpo del panel); `:androidApp:assembleDebug` y las pruebas automáticas pasan.
+- Defecto asociado o ajuste acordado: problema 16 de [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md#problemas-encontrados). Se agregó la captura a la lista del INFINIX para hacerla con la placa.
+- Qué no demuestra esta prueba: no demuestra que el teclado deje a la vista «Umbral» ni «Cambiar umbral» en ningún teléfono.
