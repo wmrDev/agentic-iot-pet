@@ -60,7 +60,7 @@ Panel (`PanelScreen.kt` y `PetComponents.kt`):
 | Esperando el toque | El LED de la mascota parpadea: toca el sensor una vez antes de 15 s. La app no puede confirmarlo por ti. |
 | Rechazo BUSY | Otro equipo está controlando la mascota. Espera a que termine y vuelve a intentarlo. |
 | Rechazo WRONG_PHASE | … Revisa el estado del temporizador. |
-| Rechazo CONFIRMATION_BUSY | La mascota ya espera otra confirmación. Tócala o espera 15 s y vuelve a intentarlo. |
+| Rechazo CONFIRMATION_BUSY | La mascota ya espera otra confirmación. Espera 15 s y vuelve a intentarlo. (Sin «Tócala»: ese toque aprobaría la confirmación pendiente, que puede ser de otro equipo; revisión del #93.) |
 | Rechazo INVALID_MESSAGE | … Revisa lo que escribiste. |
 | Otro rechazo | La mascota rechazó la orden. Vuelve a intentarlo. |
 | CANCELLED | La orden no se aplicó: no se tocó el sensor a tiempo o se canceló. Puedes enviarla de nuevo. |
@@ -97,6 +97,12 @@ Panel (`PanelScreen.kt` y `PetComponents.kt`):
 | 12 | TalkBack sin probar con lector de pantalla (solo se revisó el árbol de accesibilidad de Conexión por `adb`: sin controles sin nombre) | Media | Pendiente: lista manual abajo |
 | 14 | El campo «Contenido del QR» está enmascarado como contraseña: con lector de pantalla no se puede comprobar qué se pegó | Baja | Pendiente: decisión del equipo |
 | 13 | Panel con datos reales y confirmación con el toque sin probar | Alta para la entrega | Pendiente: capturas en el INFINIX |
+| 15 | El rechazo `CONFIRMATION_BUSY` decía «Tócala»: ese toque aprobaría la confirmación pendiente, que puede ser de otro equipo (revisión del #93) | Alta | Corregido, con prueba automática y [captura 12](../pruebas/eva02/ui-ux/galeria/12-rechazada-confirmation-busy-claro.png) regenerada |
+| 16 | Con `enableEdgeToEdge()` la ventana no se encoge al abrir el teclado y el panel no restaba su alto: el teclado podía tapar «Umbral» o «Cambiar umbral» (revisión del #93, visto leyendo el código) | Media | Corregido en código (`consumeWindowInsets` + `imePadding` en el cuerpo del panel); **NO PROBADO**: instalada en el Galaxy S24 Ultra, pero sin placa no se llega a «Umbral» activo (R11). Captura pendiente en el INFINIX |
+| 17 | La ventana usaba `adjustPan` (el manifiesto no declaraba `windowSoftInputMode`): al abrir el teclado Android desplazaba toda la app bajo la barra de estado y, como la app también resta el teclado, quedaba una franja vacía de ~64 dp sobre él ([antes](../pruebas/eva02/ui-ux/telefono/10-acceso-teclado-antes-adjustpan-claro.png)) | Media | Corregido con `android:windowSoftInputMode="adjustResize"`; comprobado en Acceso en vertical, horizontal y letra al 200 % (R12) |
+| 18 | Registro y Conexión no se habían revisado en el teléfono tras los arreglos | Media | Revisados en R13 tras borrar los datos de la app con autorización: correctos. Siguen **NO PROBADOS** en el teléfono los estados que piden una oferta válida o la placa, y el escaneo con cámara |
+| 19 | En tema claro la barra de navegación del sistema se ve blanca sobre el fondo «papel» `#F5F5F2` | Baja | Pendiente |
+| 20 | En horizontal con letra al 200 % y el teclado abierto, el encabezado fijo de Conexión deja unos 81 dp: «Contenido del QR» se usa, pero su etiqueta queda cortada ([captura](../pruebas/eva02/ui-ux/telefono/24-conexion-horizontal-teclado-texto-200-oscuro.png)) | Baja | Pendiente: por ejemplo, que el encabezado se desplace con el contenido cuando falta alto |
 
 ## Puntos de mejora que quedan
 
@@ -106,6 +112,8 @@ Panel (`PanelScreen.kt` y `PetComponents.kt`):
 - Guardar el último aviso de Conexión de forma que sobreviva a la recreación de la pantalla.
 - Probar con TalkBack y con navegación por gestos.
 - Revisar el panel con letra al 200 % en un teléfono real con la placa.
+- Comprobar el teclado en el panel (problema 16): en Inicio, tocar «Umbral» con el teléfono en vertical y en horizontal; el campo y «Cambiar umbral» deben quedar por encima del teclado.
+- Probar en el teléfono los estados de Conexión que piden una oferta válida o la placa, y el escaneo con cámara (R13).
 
 ## Accesibilidad: resultados
 
@@ -118,6 +126,7 @@ Panel (`PanelScreen.kt` y `PetComponents.kt`):
 | Teléfono pequeño (360 dp) | Correcto | R06 |
 | Horizontal | Correcto | R06 |
 | Ventana de escritorio | Correcto a 1100×800 y 420×800 | R07 |
+| Teclado y barras del sistema | Acceso, registro y Conexión correctos con `adjustResize` en vertical, horizontal y letra al 200 % (salvo el problema 20, leve); panel NO PROBADO | R11, R12, R13 |
 | TalkBack | NO PROBADO con lector; árbol de accesibilidad de Conexión revisado por `adb`, sin controles sin nombre | R08 |
 
 ### TalkBack: lista para probar a mano
@@ -204,6 +213,7 @@ Antes de subirlas, revisa que no se vean notificaciones, nombres de red, direcci
 | Esperando el toque | [ ] | [ ] | Enviar una orden y capturar antes de tocar el sensor |
 | Historial con brecha | [ ] | [ ] | Con la app cerrada, generar más eventos de los que guarda la placa (64) y volver a abrir |
 | Sin conexión | [ ] | [ ] | Apagar la placa o quitarle la red con la app abierta |
+| Teclado sobre «Umbral» (vertical y horizontal) | [ ] | — | Conectada, en Inicio tocar «Umbral»; el campo y «Cambiar umbral» deben verse por encima del teclado (problema 16, R11). Requiere la APK de `fix/ui-ux-eva2-revision` o de `main` cuando se una |
 | Identidad cambiada | [ ] | [ ] | Solo si puedes reaprovisionar la placa con otra identidad sin volver a emparejar; si no, déjalo sin marcar y anótalo |
 
 Anota en cada registro el modelo exacto del INFINIX, la versión de Android y el commit de la placa.

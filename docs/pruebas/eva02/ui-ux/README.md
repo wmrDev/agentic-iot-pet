@@ -241,3 +241,76 @@ En el teléfono se usó un usuario local ficticio creado solo para estas pruebas
 ### R10 · Compilación y pruebas automáticas
 
 Las cifras de la verificación completa están en [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md#verificación).
+
+### R11 · Teclado sobre «Umbral» con edge-to-edge
+
+- ID de prueba / tarea: arreglo 2 de la revisión del #93, pedido en el issue #19.
+- Fecha, hora y responsable: 11 de diciembre de 2026, 23:04 (hora local), Winderson con asistencia de Claude.
+- Revisor: Walther (pendiente).
+- Commit o revisión exacta: rama `fix/ui-ux-eva2-revision`, `f679238` (base `3426540`, main).
+- Entorno: app Android real sin placa.
+- Hardware, sistema operativo y versiones: Galaxy S24 Ultra (SM-S928B), Android 17. APK debug compilada en `DESKTOP-PG6C87R`.
+- Condiciones iniciales, red, alimentación y permisos: APK de `f679238` instalada con `adb install -r` sobre la anterior (misma clave; no se desinstaló ni se borraron datos). La app abrió en Acceso: no hay emparejamiento guardado en el teléfono.
+- Comando o procedimiento reproducible: en Inicio del panel, tocar «Umbral» en vertical y en horizontal y capturar con `adb exec-out screencap -p`.
+- Resultado esperado: el campo «Umbral» y el botón «Cambiar umbral» quedan por encima del teclado.
+- Resultado observado: no se pudo llegar al campo con el teclado abierto.
+  - El panel solo aparece con una mascota emparejada. El repositorio no tiene un simulador ejecutable que se pueda emparejar desde el teléfono: `:simulator:run` solo imprime un aviso, `HttpsDeviceServer` no atiende `POST /v1/pair` y `PairingDevice` solo se usa dentro de las pruebas automáticas.
+  - Aunque hubiera un emparejamiento guardado con la placa apagada, el panel abre sin conexión con «Umbral» desactivado (`controlsEnabled` exige enlace), así que el teclado no se abre.
+- Estado: NO PROBADO.
+- Evidencia: ninguna captura del caso. El cambio de código está en `PanelScreen.kt` (`consumeWindowInsets(padding).imePadding()` en el cuerpo del panel); `:androidApp:assembleDebug` y las pruebas automáticas pasan.
+- Defecto asociado o ajuste acordado: problema 16 de [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md#problemas-encontrados). Se agregó la captura a la lista del INFINIX para hacerla con la placa.
+- Qué no demuestra esta prueba: no demuestra que el teclado deje a la vista «Umbral» ni «Cambiar umbral» en ningún teléfono.
+
+### R12 · Acceso en el teléfono: teclado, barras del sistema, letra al 200 % y error
+
+- ID de prueba / tarea: revisión de las pantallas a las que se llega sin emparejar, tras los arreglos del #93 (issue #19).
+- Fecha, hora y responsable: 11 de diciembre de 2026, 23:04 a 23:12 (hora local), Winderson con asistencia de Claude.
+- Revisor: Walther (pendiente).
+- Commit o revisión exacta: rama `fix/ui-ux-eva2-revision`. Primero `f679238`; después el commit que agrega este registro, que añade `android:windowSoftInputMode="adjustResize"` a `MainActivity`.
+- Entorno: app Android real sin placa.
+- Hardware, sistema operativo y versiones: Galaxy S24 Ultra (SM-S928B), Android 17, 1080×2340 a 450 dpi, navegación con tres botones, teclado Samsung. APK debug compilada en `DESKTOP-PG6C87R`.
+- Condiciones iniciales, red, alimentación y permisos: APK instalada con `adb install -r` (sin desinstalar ni borrar datos). En el teléfono ya existe el usuario local ficticio de R01, cuya contraseña no está a mano. Configuración original del teléfono (tema oscuro, letra 1,0, giro automático) restaurada al terminar.
+- Comando o procedimiento reproducible: `adb shell cmd uimode night no|yes`; `adb shell settings put system font_scale 2.0`; `settings put system accelerometer_rotation 0` y `user_rotation 1` para horizontal; tocar cada campo con `adb shell input tap`; `adb exec-out screencap -p`; `adb shell uiautomator dump` para medir límites (1 dp = 2,8125 px); `adb shell dumpsys window` para el modo de teclado de la ventana y el marco del IME.
+- Resultado esperado: el campo enfocado queda entre la barra de estado y el teclado; nada se dibuja bajo la barra de estado; los clicables miden al menos 48×48 dp; los textos dicen qué pasó y qué hacer.
+- Resultado observado:
+  - **Defecto con `f679238`:** la ventana usaba `adjust=pan` (el manifiesto no declaraba `windowSoftInputMode`). Con el teclado abierto (marco del IME `[0,1332]-[1080,2340]`), Android desplazaba toda la ventana 179 px hacia arriba y además la app restaba el teclado con `safeDrawingPadding()`. Resultado: la cara de la mascota quedaba detrás de la hora de la barra de estado y había una franja vacía de unos 64 dp sobre el teclado. Captura [telefono/10-acceso-teclado-antes-adjustpan-claro.png](telefono/10-acceso-teclado-antes-adjustpan-claro.png).
+  - **Con `adjustResize`:** `dumpsys` muestra `adjust=resize` y el área desplazable va de y=97 (bajo la barra de estado) a y=1332 (borde del teclado), en vertical claro y en vertical oscuro con letra al 200 %. En horizontal va de y=84 a y=494 con el IME en `[96,494]-[2205,1080]`. El campo enfocado queda entero a la vista en los tres casos; «Iniciar sesión» queda bajo el teclado y se alcanza desplazando, como es normal en un formulario. Capturas 11, 12 y 15.
+  - **Objetivos táctiles:** «Usuario» y «Contraseña» 320×64 dp (320×88 dp con letra al 200 %); «Iniciar sesión» 320×48 dp (320×54 dp al 200 %). Los valores menores que marca `uiautomator` corresponden a controles recortados por el borde visible, no a su tamaño real.
+  - **Letra al 200 %, tema oscuro:** no se corta ninguna palabra; la tarjeta termina antes de la barra de navegación al desplazar hasta abajo. Captura 14.
+  - **Error de acceso:** un único intento con un usuario inexistente muestra «Usuario o contraseña incorrectos.» en un aviso con icono, vacía la contraseña y deja el usuario. Captura 13.
+  - **Barra de navegación en tema claro:** se ve blanca y el fondo de la app es «papel» (`#F5F5F2`); la diferencia es leve.
+  - **Teclado Samsung durante la prueba:** un toque de `adb` cayó en la barra del teclado y activó su traductor, que escribió texto en japonés en «Usuario». Se cerró el traductor y se borró el campo; no es un defecto de la app.
+- Estado: PASÓ EN SIMULADOR (app real en el teléfono, sin placa) para Acceso, tras corregir el modo de teclado. NO PROBADO: pantalla de registro y Conexión (ver abajo).
+- Evidencia: [telefono/10](telefono/10-acceso-teclado-antes-adjustpan-claro.png) (antes), [11](telefono/11-acceso-teclado-adjustresize-claro.png), [12](telefono/12-acceso-horizontal-teclado-claro.png), [13](telefono/13-acceso-error-claro.png), [14](telefono/14-acceso-texto-200-oscuro.png), [15](telefono/15-acceso-teclado-texto-200-oscuro.png).
+- Defecto asociado o ajuste acordado: problemas 17 y 18 de [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md#problemas-encontrados). El arreglo de `adjustResize` también aplica al panel (R11), que sigue NO PROBADO.
+- Qué no demuestra esta prueba:
+  - **Registro («Crea el usuario local»):** NO PROBADO. Solo aparece sin usuario local, y para eso habría que borrar los datos de la app; no se hizo sin permiso.
+  - **Conexión (escanear o pegar QR, estados y errores):** NO PROBADO en esta revisión. Requiere iniciar sesión con el usuario ficticio, cuya contraseña no está a mano. La revisión anterior de Conexión está en R01, R05 y R06 (capturas 03 a 09), hecha en la rama `ui-ux-eva2`, antes del cambio de `adjustResize`.
+  - No se probó con navegación por gestos ni con otro teclado.
+
+### R13 · Registro y Conexión en el teléfono, con un usuario local nuevo
+
+- ID de prueba / tarea: revisión de las pantallas a las que se llega sin emparejar (issue #19), continuación de R12.
+- Fecha, hora y responsable: 11 de diciembre de 2026, 23:15 a 23:22 (hora local), Winderson con asistencia de Claude.
+- Revisor: Walther (pendiente).
+- Commit o revisión exacta: rama `fix/ui-ux-eva2-revision`, APK de `1d6af41` (con `adjustResize`).
+- Entorno: app Android real sin placa.
+- Hardware, sistema operativo y versiones: Galaxy S24 Ultra (SM-S928B), Android 17, 1080×2340 a 450 dpi, teclado Samsung.
+- Condiciones iniciales, red, alimentación y permisos: con autorización de Winderson se borraron solo los datos de la app con `adb shell pm clear io.github.wmrdev.petiot`; eso quitó el usuario ficticio anterior y el permiso de cámara. Se creó un usuario local nuevo solo para esta prueba; queda en el almacén del teléfono, no en ningún servidor, y su contraseña no se documenta. Ninguna cuenta en servicios externos. En las capturas desde las 23:17 se tapó un icono de notificación de otra app en la barra de estado.
+- Comando o procedimiento reproducible: mismas herramientas que R12. Para escribir se usó `adb shell input text` campo por campo, cerrando el teclado antes de cada toque (un punto en el texto activaba la traducción del teclado Samsung, así que se usaron valores sin puntos).
+- Resultado esperado: el registro valida usuario y contraseñas con mensajes claros; Conexión explica qué hacer, rechaza un QR inválido sin efectos, informa el permiso de cámara denegado y nada queda tapado por el teclado ni las barras.
+- Resultado observado:
+  - **Registro:** sin usuario local la app muestra «Crea el usuario local de esta app.» con «Usuario», «Contraseña» y «Repite la contraseña» (320×64 dp) y «Crear usuario» (320×48 dp). Contraseñas distintas: «Las contraseñas no coinciden.». Contraseña de 6 caracteres: «La contraseña debe tener entre 8 y 128 caracteres.», y se vacían las dos contraseñas. Con datos válidos entra directo a Conexión. Capturas 16, 17 y 18.
+  - **Conexión sin emparejar:** chip «Sin emparejar», ayuda con el LED y los 15 s, «Escanear» 106×48 dp, «Contenido del QR» 320×64 dp, «Emparejar» desactivado hasta escribir, «Cerrar sesión» 48×48 dp. El chip sigue duplicado en el encabezado y en la tarjeta (problema 7). Captura 19.
+  - **Teclado en «Contenido del QR», vertical claro:** el encabezado queda fijo (y=97 a 278) y el área desplazable va de y=278 a y=1332, el borde del teclado; el campo queda entero encima. Captura 20.
+  - **QR inválido** (texto sin formato de oferta): «El QR no contiene una oferta válida para esta plataforma. Pide una oferta nueva a la mascota y vuelve a escanearla.» con chip «Con problemas»; el campo se vacía. Igual que los problemas 8 y 9. Captura 21.
+  - **Escanear sin permiso:** aparece el diálogo de permiso del sistema (sus botones de 46 dp son de Android, no de la app). Con «No permitir», la app dice «Sin permiso de cámara. Puedes pegar el contenido del QR.». No se abrió la cámara para no capturar el entorno. Captura 22.
+  - **Letra al 200 %, tema oscuro:** el título y el chip se reparten en dos líneas sin cortar palabras; «Escanear» 155×54 dp. Con el teclado abierto el encabezado fijo ocupa hasta y=407 (unos 110 dp) y el campo queda entero sobre el teclado. Captura 23.
+  - **Horizontal, letra al 200 %, teclado abierto:** entre el encabezado fijo (hasta y=265) y el teclado (desde y=494) quedan unos 81 dp. El campo, de 88 dp, se ve y se puede usar, pero su etiqueta «Contenido del QR» queda cortada por arriba. Captura 24.
+- Estado: PASÓ EN SIMULADOR (app real en el teléfono, sin placa) para registro y Conexión sin emparejar, con el problema leve de horizontal al 200 %.
+- Evidencia: [telefono/16](telefono/16-registro-claro.png) a [telefono/24](telefono/24-conexion-horizontal-teclado-texto-200-oscuro.png).
+- Defecto asociado o ajuste acordado: problema 20 de [EVA2-ui-ux.md](../../../entrega/EVA2-ui-ux.md#problemas-encontrados); se confirman los problemas 7, 8 y 9.
+- Qué no demuestra esta prueba:
+  - Estados que necesitan una oferta bien formada o la placa (emparejamiento en curso, oferta vencida, confirmación vencida, rechazo, sin conexión, identidad cambiada): NO PROBADOS en el teléfono. Escribir una oferta JSON con `adb input text` no es fiable con este teclado. Sus textos están cubiertos por `PanelPresentationTest` y por la galería.
+  - El escaneo con la cámara: NO PROBADO.
+  - Usuario inválido (caracteres no permitidos) y bloqueo por intentos: NO PROBADOS en el teléfono.
