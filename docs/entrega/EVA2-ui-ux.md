@@ -100,8 +100,9 @@ Panel (`PanelScreen.kt` y `PetComponents.kt`):
 | 15 | El rechazo `CONFIRMATION_BUSY` decía «Tócala»: ese toque aprobaría la confirmación pendiente, que puede ser de otro equipo (revisión del #93) | Alta | Corregido, con prueba automática y [captura 12](../pruebas/eva02/ui-ux/galeria/12-rechazada-confirmation-busy-claro.png) regenerada |
 | 16 | Con `enableEdgeToEdge()` la ventana no se encoge al abrir el teclado y el panel no restaba su alto: el teclado podía tapar «Umbral» o «Cambiar umbral» (revisión del #93, visto leyendo el código) | Media | Corregido en código (`consumeWindowInsets` + `imePadding` en el cuerpo del panel); **NO PROBADO**: instalada en el Galaxy S24 Ultra, pero sin placa no se llega a «Umbral» activo (R11). Captura pendiente en el INFINIX |
 | 17 | La ventana usaba `adjustPan` (el manifiesto no declaraba `windowSoftInputMode`): al abrir el teclado Android desplazaba toda la app bajo la barra de estado y, como la app también resta el teclado, quedaba una franja vacía de ~64 dp sobre él ([antes](../pruebas/eva02/ui-ux/telefono/10-acceso-teclado-antes-adjustpan-claro.png)) | Media | Corregido con `android:windowSoftInputMode="adjustResize"`; comprobado en Acceso en vertical, horizontal y letra al 200 % (R12) |
-| 18 | Registro y Conexión no se revisaron en el teléfono tras los arreglos: el registro exige borrar los datos de la app y Conexión exige la contraseña del usuario ficticio | Media | **NO PROBADO** (R12); Conexión se revisó antes del cambio de teclado (R01, R05, R06) |
+| 18 | Registro y Conexión no se habían revisado en el teléfono tras los arreglos | Media | Revisados en R13 tras borrar los datos de la app con autorización: correctos. Siguen **NO PROBADOS** en el teléfono los estados que piden una oferta válida o la placa, y el escaneo con cámara |
 | 19 | En tema claro la barra de navegación del sistema se ve blanca sobre el fondo «papel» `#F5F5F2` | Baja | Pendiente |
+| 20 | En horizontal con letra al 200 % y el teclado abierto, el encabezado fijo de Conexión deja unos 81 dp: «Contenido del QR» se usa, pero su etiqueta queda cortada ([captura](../pruebas/eva02/ui-ux/telefono/24-conexion-horizontal-teclado-texto-200-oscuro.png)) | Baja | Pendiente: por ejemplo, que el encabezado se desplace con el contenido cuando falta alto |
 
 ## Puntos de mejora que quedan
 
@@ -112,7 +113,7 @@ Panel (`PanelScreen.kt` y `PetComponents.kt`):
 - Probar con TalkBack y con navegación por gestos.
 - Revisar el panel con letra al 200 % en un teléfono real con la placa.
 - Comprobar el teclado en el panel (problema 16): en Inicio, tocar «Umbral» con el teléfono en vertical y en horizontal; el campo y «Cambiar umbral» deben quedar por encima del teclado.
-- Repasar en el teléfono, con `adjustResize`, la pantalla de registro (requiere permiso para borrar los datos de la app) y Conexión con el teclado abierto en «Contenido del QR» (requiere la contraseña del usuario ficticio o un usuario nuevo).
+- Probar en el teléfono los estados de Conexión que piden una oferta válida o la placa, y el escaneo con cámara (R13).
 
 ## Accesibilidad: resultados
 
@@ -125,7 +126,7 @@ Panel (`PanelScreen.kt` y `PetComponents.kt`):
 | Teléfono pequeño (360 dp) | Correcto | R06 |
 | Horizontal | Correcto | R06 |
 | Ventana de escritorio | Correcto a 1100×800 y 420×800 | R07 |
-| Teclado y barras del sistema | Acceso correcto con `adjustResize` en vertical, horizontal y letra al 200 %; registro, Conexión y panel NO PROBADOS | R11, R12 |
+| Teclado y barras del sistema | Acceso, registro y Conexión correctos con `adjustResize` en vertical, horizontal y letra al 200 % (salvo el problema 20, leve); panel NO PROBADO | R11, R12, R13 |
 | TalkBack | NO PROBADO con lector; árbol de accesibilidad de Conexión revisado por `adb`, sin controles sin nombre | R08 |
 
 ### TalkBack: lista para probar a mano
