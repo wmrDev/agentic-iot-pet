@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -210,8 +212,11 @@ private fun PanelBody(
     connectionTab: @Composable () -> Unit,
 ) {
     val spacing = PetTheme.spacing
+    // Con edge-to-edge la ventana no se encoge al abrir el teclado: se resta su alto aquí
+    // (descontando la barra inferior que ya cubre) para que «Umbral» y su botón queden a la vista.
     Column(
-        Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = spacing.lg, vertical = spacing.md),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(spacing.lg),
@@ -464,7 +469,7 @@ internal fun PanelViewState.feedbackText(): String? = when (feedback) {
     PanelFeedback.REJECTED -> when (rejection) {
         ErrorCode.BUSY -> "Otro equipo está controlando la mascota. Espera a que termine y vuelve a intentarlo."
         ErrorCode.WRONG_PHASE -> "La orden no corresponde a la fase de estudio actual. Revisa el estado del temporizador."
-        ErrorCode.CONFIRMATION_BUSY -> "La mascota ya espera otra confirmación. Tócala o espera 15 s y vuelve a intentarlo."
+        ErrorCode.CONFIRMATION_BUSY -> "La mascota ya espera otra confirmación. Espera 15 s y vuelve a intentarlo."
         ErrorCode.INVALID_MESSAGE -> "La mascota rechazó los valores de la orden. Revisa lo que escribiste."
         else -> "La mascota rechazó la orden. Vuelve a intentarlo."
     }

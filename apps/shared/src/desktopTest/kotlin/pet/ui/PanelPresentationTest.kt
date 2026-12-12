@@ -106,9 +106,11 @@ class PanelPresentationTest {
             text(ErrorCode.WRONG_PHASE),
         )
         assertEquals(
-            "La mascota ya espera otra confirmación. Tócala o espera 15 s y vuelve a intentarlo.",
+            "La mascota ya espera otra confirmación. Espera 15 s y vuelve a intentarlo.",
             text(ErrorCode.CONFIRMATION_BUSY),
         )
+        // Un toque ahora aprobaría la confirmación pendiente, que puede ser de otro equipo.
+        assertFalse(Regex("[Tt][oó]ca").containsMatchIn(text(ErrorCode.CONFIRMATION_BUSY)!!))
         assertNull(PanelViewState().feedbackText())
     }
 
