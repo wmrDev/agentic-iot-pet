@@ -1,7 +1,10 @@
 package pet.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -27,6 +32,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -37,6 +44,18 @@ import pet.auth.LocalLogin
 import pet.auth.LoginResult
 import pet.auth.RegisterResult
 import pet.panel.rememberPanelPresenter
+import pet.ui.theme.ErrorState
+import pet.ui.theme.FeedbackBanner
+import pet.ui.theme.PetFace
+import pet.ui.theme.PetGlyph
+import pet.ui.theme.PetIcon
+import pet.ui.theme.PetLinkStatus
+import pet.ui.theme.PetMood
+import pet.ui.theme.PetSection
+import pet.ui.theme.PetTheme
+import pet.ui.theme.PetTone
+import pet.ui.theme.PrimaryButtonModifier
+import pet.ui.theme.StatusChip
 
 @Composable
 fun PetApp(
@@ -48,22 +67,15 @@ fun PetApp(
 ) {
     val session by login.session.collectAsState()
 
-    MaterialTheme {
-        Surface(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-            ) {
-                Text("Pet IoT", style = MaterialTheme.typography.headlineMedium)
-                val current = session
-                if (current != null && login.canControlDevice()) {
-                    // Device controls live only in this branch: without a local session they are not composed.
-                    LaunchedEffect(connection) { monitorConnection() }
-                    ConnectedPet(connection, offerScanner, monitorPanel, login::logout)
-                } else {
-                    ScrollableContent { AccessForm(login) }
-                }
+    PetTheme {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            val current = session
+            if (current != null && login.canControlDevice()) {
+                // Device controls live only in this branch: without a local session they are not composed.
+                LaunchedEffect(connection) { monitorConnection() }
+                ConnectedPet(connection, offerScanner, monitorPanel, login::logout)
+            } else {
+                ScrollableContent { AccessScreen(login) }
             }
         }
     }
@@ -78,34 +90,81 @@ private fun ConnectedPet(
 ) {
     val link by connection.state.collectAsState()
     val device = link.device
-    var showConnection by remember(device?.deviceId) { mutableStateOf(false) }
+    var tab by remember(device?.deviceId) { mutableStateOf(PanelTab.HOME) }
     val panel = device?.let { rememberPanelPresenter(it, link.address) }
     val online = link.status == ConnectionStatus.CONNECTED
     val available = online || link.status == ConnectionStatus.OFFLINE || link.status == ConnectionStatus.RECONNECTING
 
-    if (panel != null && available && !showConnection) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { showConnection = true }) { Text("Conexión") }
-            OutlinedButton(onClick = logout) { Text("Cerrar sesión") }
+    if (panel != null && available) {
+        // Como antes: el panel consulta la placa solo mientras se ve; en la pestaña Conexión se detiene.
+        if (tab != PanelTab.CONNECTION) {
+            LaunchedEffect(panel, monitorPanel) { monitorPanel { panel.monitor() } }
         }
-        LaunchedEffect(panel, monitorPanel) { monitorPanel { panel.monitor() } }
-        PanelScreen(panel, online)
-    } else {
-        ScrollableContent {
+        PanelScreen(panel, online, tab, onTabChange = { tab = it }, onLogout = logout) {
             ConnectionScreen(connection, offerScanner)
-            if (panel != null && available) Button(onClick = { showConnection = false }) { Text("Abrir panel") }
-            OutlinedButton(onClick = logout) { Text("Cerrar sesión") }
         }
+    } else {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            AppHeader(link.status.toLinkStatus(), logout)
+            ScrollableContent { ConnectionScreen(connection, offerScanner) }
+        }
+    }
+}
+
+/** Encabezado de las pantallas con sesión: nombre, estado y cerrar sesión. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppHeader(status: PetLinkStatus, logout: () -> Unit) {
+    val spacing = PetTheme.spacing
+    Row(
+        Modifier.fillMaxWidth().padding(start = spacing.lg, end = spacing.xs, top = spacing.sm, bottom = spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+    ) {
+        // Con letra grande el chip baja bajo el nombre; cerrar sesión queda siempre a la derecha.
+        FlowRow(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Pet IoT", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+            StatusChip(status)
+        }
+        IconButton(onClick = logout) { PetIcon(PetGlyph.LOGOUT, contentDescription = "Cerrar sesión") }
     }
 }
 
 @Composable
 internal fun ScrollableContent(content: @Composable () -> Unit) {
+    val spacing = PetTheme.spacing
     Column(
-        Modifier.verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = spacing.lg, vertical = spacing.md),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(spacing.lg),
     ) { content() }
+}
+
+/** Acceso local: la cara de la mascota arriba y el formulario en una tarjeta. */
+@Composable
+private fun AccessScreen(login: LocalLogin) {
+    val spacing = PetTheme.spacing
+    Column(
+        Modifier.widthIn(max = spacing.contentMaxWidth).fillMaxWidth().padding(top = spacing.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(spacing.md),
+    ) {
+        PetFace(PetMood.REST, Modifier.widthIn(max = 240.dp).fillMaxWidth())
+        Text("Pet IoT", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+        Text(
+            "Tu compañera de estudio. Los datos de acceso quedan solo en este equipo.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+    PetSection("Acceso") { AccessForm(login) }
 }
 
 @Composable
@@ -129,9 +188,11 @@ private fun AccessForm(login: LocalLogin) {
     }
 
     if (recoveryRequired) {
-        Text("Se requiere recuperar la cuenta local.", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-        Text("Conserva los datos de la app y contacta a soporte antes de borrarlos.", textAlign = TextAlign.Center)
-        OutlinedButton(onClick = {
+        ErrorState(
+            "Se requiere recuperar la cuenta local.",
+            "Conserva los datos de la app y contacta a soporte antes de borrarlos.",
+        )
+        OutlinedButton(modifier = PrimaryButtonModifier, onClick = {
             registered = null
             recoveryRequired = false
             readAttempt++
@@ -141,12 +202,15 @@ private fun AccessForm(login: LocalLogin) {
 
     val isRegistered = registered
     if (isRegistered == null) {
-        CircularProgressIndicator()
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
 
-    Text(if (isRegistered) "Inicia sesión para controlar tu mascota." else "Crea el usuario local de esta app.")
-    val fieldModifier = Modifier.widthIn(max = 360.dp).fillMaxWidth()
+    Text(
+        if (isRegistered) "Inicia sesión para controlar tu mascota." else "Crea el usuario local de esta app.",
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    val fieldModifier = Modifier.fillMaxWidth()
     OutlinedTextField(username, { username = it }, fieldModifier, enabled = !busy, singleLine = true, label = { Text("Usuario") })
     OutlinedTextField(
         password, { password = it }, fieldModifier, enabled = !busy, singleLine = true,
@@ -158,9 +222,10 @@ private fun AccessForm(login: LocalLogin) {
             label = { Text("Repite la contraseña") }, visualTransformation = PasswordVisualTransformation(),
         )
     }
-    message?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+    message?.let { FeedbackBanner(it, PetTone.DANGER) }
 
     Button(
+        modifier = PrimaryButtonModifier,
         enabled = !busy && username.isNotBlank() && password.isNotEmpty(),
         onClick = {
             if (!isRegistered && password != confirmation) {
@@ -201,5 +266,5 @@ private fun AccessForm(login: LocalLogin) {
             }
         },
     ) { Text(if (isRegistered) "Iniciar sesión" else "Crear usuario") }
-    if (busy) CircularProgressIndicator()
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
 }

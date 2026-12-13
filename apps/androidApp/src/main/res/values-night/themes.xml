@@ -1,0 +1,7 @@
+<resources>
+    <!-- Tema oscuro del sistema: mismo fondo que PetTheme (oscuro). -->
+    <style name="Theme.PetIoT" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/pet_paper</item>
+    </style>
+    <color name="pet_paper">#0E0F11</color>
+</resources>

@@ -25,6 +25,7 @@
 ## 3. V02 Implementar interfaz compartida y estados de error
 - [ ] 3.1 Revisar contrato, dependencias y alcance del issue [#10](https://github.com/WaltherMoraRivera/agentic-iot-pet/issues/10).
 - [ ] 3.2 Implementar o documentar el resultado solicitado y sus pruebas pertinentes.
+  - Avance (rama `ui-ux-eva2`): correcciones de UI y auditoría de UX/accesibilidad sin placa en [EVA2-ui-ux.md](../../../docs/entrega/EVA2-ui-ux.md). Panel con datos reales y TalkBack: NO PROBADO.
 - [ ] 3.3 Verificar: Implementar componentes Compose sobre contratos reales de T04/T05/T07, entregándolos por función; mostrar loading, error, sin IA y confirmación sin simular éxito.
 - [ ] 3.4 Adjuntar evidencia y revisión cruzada antes de cerrar.
 

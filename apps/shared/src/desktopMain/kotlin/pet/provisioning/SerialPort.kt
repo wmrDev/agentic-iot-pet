@@ -15,6 +15,8 @@ internal fun listSerialPorts(): List<SerialPortChoice> = try {
     throw UsbException(UsbFailure.PORT_UNAVAILABLE)
 }
 
+private const val BOARD_BOOT_MS = 4_000L
+
 internal fun openSerialPort(name: String): UsbPort {
     val native = try {
         SerialPort.getCommPorts().firstOrNull { it.systemPortName == name && it.isEspUsbJtag() }
@@ -26,6 +28,18 @@ internal fun openSerialPort(name: String): UsbPort {
         !native.setComPortTimeouts(SerialPort.TIMEOUT_READ_SEMI_BLOCKING or SerialPort.TIMEOUT_WRITE_BLOCKING, 100, 1000) ||
         !native.openPort()
     ) throw UsbException(UsbFailure.PORT_UNAVAILABLE)
+
+    // Windows asserts DTR and RTS on open, which resets the ESP32-S3 into the ROM download mode and
+    // leaves it silent. Release both lines and pulse RTS to reset it into the application, then wait
+    // for it to boot: the touch that opens provisioning is read once at boot, and a frame written
+    // before the application reads USB is lost.
+    native.clearRTS()
+    native.clearDTR()
+    Thread.sleep(100)
+    native.setRTS()
+    Thread.sleep(200)
+    native.clearRTS()
+    Thread.sleep(BOARD_BOOT_MS)
 
     return object : UsbPort {
         private val receive = ByteArray(64)

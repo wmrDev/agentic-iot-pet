@@ -3,8 +3,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
@@ -14,9 +16,13 @@
 #define OLED_PAGES 8
 #define OLED_COL_OFFSET 2
 #define I2C_TIMEOUT_MS 50
+// While the bus fails, the driver busy-waits for I2C_TIMEOUT_MS on every attempt, so
+// retrying often starves the lower-priority tasks. Retry once a second instead.
+#define FAILED_RETRY_MS 1000
 
 static const char *const TAG = "PET_OLED";
 static uint8_t s_framebuffer[OLED_PAGES][OLED_WIDTH];
+static int s_failed_step; // page * 2 + (0 = address command, 1 = pixel data) of the last failed transfer
 
 static void pixel(int x, int y, bool on)
 {
@@ -42,11 +48,12 @@ static void eye(int cx, int cy, int width, int height)
     }
 }
 
-// Still frames adapted from docs/diseno/cara-mascota.html (V01).
-static void draw(expression_t expression)
+// Frames adapted from docs/diseno/cara-mascota.html (V01). Only the idle face blinks;
+// open_pct scales the eye height (100 = fully open).
+static void draw(expression_t expression, int open_pct)
 {
     memset(s_framebuffer, 0, sizeof(s_framebuffer));
-    const int height = expression == EXPRESSION_ALERT ? 44 : 28;
+    const int height = (expression == EXPRESSION_ALERT ? 44 : 28) * open_pct / 100;
     for (int cx = 40; cx <= 88; cx += 48) {
         eye(cx, 33, 28, height);
         if (expression == EXPRESSION_HAPPY) {
@@ -84,6 +91,43 @@ static void draw(expression_t expression)
     }
 }
 
+// A reset in the middle of a transfer can leave the panel holding SDA low. Clock SCL up to
+// nine times until it releases SDA, then send a STOP, before the I2C driver takes the pins.
+static void release_stuck_bus(int sda, int scl)
+{
+    const gpio_config_t config = {
+        .pin_bit_mask = (UINT64_C(1) << sda) | (UINT64_C(1) << scl),
+        .mode = GPIO_MODE_INPUT_OUTPUT_OD,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+    };
+    if (gpio_config(&config) != ESP_OK) {
+        return;
+    }
+    gpio_set_level(sda, 1);
+    gpio_set_level(scl, 1);
+    esp_rom_delay_us(10);
+    int pulses = 0;
+    while (!gpio_get_level(sda) && pulses < 9) {
+        gpio_set_level(scl, 0);
+        esp_rom_delay_us(10);
+        gpio_set_level(scl, 1);
+        esp_rom_delay_us(10);
+        ++pulses;
+    }
+    if (pulses > 0) {
+        ESP_LOGW(TAG, "I2C bus was stuck: %d clock pulses sent, SDA is %s", pulses,
+                 gpio_get_level(sda) ? "released" : "still low");
+    }
+    gpio_set_level(sda, 0);
+    esp_rom_delay_us(10);
+    gpio_set_level(scl, 1);
+    esp_rom_delay_us(10);
+    gpio_set_level(sda, 1);
+    esp_rom_delay_us(10);
+    gpio_reset_pin(sda);
+    gpio_reset_pin(scl);
+}
+
 // SH1106 initialization and page addressing from diagnostics/h01/main/test_i2c_oled.c.
 static esp_err_t init_panel(i2c_master_dev_handle_t dev)
 {
@@ -101,11 +145,13 @@ static esp_err_t flush(i2c_master_dev_handle_t dev)
         const uint8_t address[] = {0x00, 0xB0 | page, OLED_COL_OFFSET, 0x10};
         esp_err_t err = i2c_master_transmit(dev, address, sizeof(address), I2C_TIMEOUT_MS);
         if (err != ESP_OK) {
+            s_failed_step = page * 2;
             return err;
         }
         memcpy(data + 1, s_framebuffer[page], OLED_WIDTH);
         err = i2c_master_transmit(dev, data, sizeof(data), I2C_TIMEOUT_MS);
         if (err != ESP_OK) {
+            s_failed_step = page * 2 + 1;
             return err;
         }
     }
@@ -117,27 +163,33 @@ static void oled_task(void *arg)
     const i2c_master_dev_handle_t dev = arg;
     display_frame_t frame = {0};
     int last = -1;
+    int last_open = -1;
     bool failed = false;
     for (;;) {
         const int64_t now = esp_timer_get_time() / 1000;
         const expression_t expression = display_expression_at(&frame, now);
-        if ((int)expression != last || failed) {
-            draw(expression);
+        const int open_pct = expression == EXPRESSION_IDLE ? display_idle_openness_pct(now) : 100;
+        if ((int)expression != last || open_pct != last_open || failed) {
+            draw(expression, open_pct);
             esp_err_t err = flush(dev);
             if (err == ESP_OK) {
                 last = expression;
+                last_open = open_pct;
             } else if (!failed) {
-                ESP_LOGW(TAG, "OLED write failed: %s", esp_err_to_name(err));
+                ESP_LOGW(TAG, "OLED write failed: %s (page %d, %s)", esp_err_to_name(err),
+                         s_failed_step / 2, s_failed_step % 2 ? "data" : "address");
             }
             failed = err != ESP_OK;
         }
         int64_t remaining = frame.expires_at_ms - esp_timer_get_time() / 1000;
-        TickType_t wait = portMAX_DELAY;
-        if (expression != EXPRESSION_IDLE) {
+        TickType_t wait;
+        if (expression == EXPRESSION_IDLE) {
+            wait = pdMS_TO_TICKS(display_idle_openness_changes_in_ms(now)) + 1;
+        } else {
             wait = remaining > 0 ? pdMS_TO_TICKS(remaining) + 1 : 0;
         }
-        if (failed && wait > pdMS_TO_TICKS(100)) {
-            wait = pdMS_TO_TICKS(100);
+        if (failed && wait > pdMS_TO_TICKS(FAILED_RETRY_MS)) {
+            wait = pdMS_TO_TICKS(FAILED_RETRY_MS);
         }
         display_take(&frame, wait);
     }
@@ -151,6 +203,7 @@ void oled_start(void)
         !sensors_pin_usable(sda, "OLED SDA") || !sensors_pin_usable(scl, "OLED SCL")) {
         return;
     }
+    release_stuck_bus(sda, scl);
     const i2c_master_bus_config_t bus_config = {
         .i2c_port = -1,
         .sda_io_num = sda,
@@ -162,7 +215,9 @@ void oled_start(void)
     const i2c_device_config_t panel = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
         .device_address = 0x3C,
-        .scl_speed_hz = 400000,
+        // 100 kHz instead of 400 kHz: the bench wiring is long and tangled, and a flip of the
+        // frame at 100 kHz still takes about 100 ms, enough for a blink every 3.2 s.
+        .scl_speed_hz = 100000,
     };
     i2c_master_bus_handle_t bus = NULL;
     i2c_master_dev_handle_t dev = NULL;

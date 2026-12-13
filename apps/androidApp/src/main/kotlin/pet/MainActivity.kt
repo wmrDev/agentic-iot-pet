@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import pet.auth.AndroidCredentialStore
@@ -16,6 +17,9 @@ import pet.ui.createConnectionPresenter
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Barras del sistema según el tema claro u oscuro del teléfono, igual que PetTheme:
+        // iconos oscuros sobre fondo claro y barra de navegación oscura en tema oscuro.
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val login = LocalAccess.get(applicationContext)
         val connection = LocalAccess.connection(applicationContext)

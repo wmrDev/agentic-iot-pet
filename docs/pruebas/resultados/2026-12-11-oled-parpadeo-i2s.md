@@ -1,0 +1,26 @@
+# Registro de prueba · Parpadeo en reposo de la OLED y bus I2C junto al I2S del micrófono
+
+- ID de prueba / tarea: parpadeo de la cara en reposo (diseño V01, `docs/diseno/cara-mascota.html`) y fallo de la OLED con el micrófono activo. Parte de #29.
+- Fecha y responsable: 11 de diciembre de 2026 (tarde), Walther (observación de la pantalla) con Claude. Revisor: pendiente.
+- Commit o revisión exacta: rama `feat/oled-parpadeo`, commits `2f08adc` y `71050bc`.
+- Entorno: físico, más pruebas Unity en la propia placa. ESP32-S3 SuperMini rev v0.2 en protoboard, OLED SH1106 (SDA GPIO8, SCL GPIO9, 0x3C), TTP223 GPIO4, LED GPIO5; INMP441 **desconectado** por Walther; sin MAX98357A. ESP-IDF 5.5.6, Windows 11, USB por otro cable y puerto que en la mañana.
+- Condiciones iniciales: PC y placa en el router `HUAWEI-dX7z` (placa 192.168.1.103). Credenciales Wi-Fi no registradas aquí.
+- Procedimiento: compilar `firmware` con `idf.py -B build/banco-producto build`, cargar con `esptool write_flash` (bootloader, tabla y `prueba_usb.bin`), capturar el log por `COM12` de forma pasiva y mirar la pantalla. Para la imagen H01 se cargó `diagnostics/h01/build/banco-h01-oled/h01_banco.bin`.
+- Resultado esperado: ojos limpios que parpadean (180 ms cada 3,2 s, en tres pasos), sin ruido, y la placa estable en red.
+- Resultado observado:
+  - **Lógica del parpadeo** (`display_idle_openness_pct`, `display_idle_openness_changes_in_ms`): prueba nueva `test_idle_face_blinks_once_per_cycle_in_three_steps`. Se vio fallar antes de implementar (símbolos sin definir) y pasar después. Unity en la placa: 67 + 7 + 11 + 15 + 6 = 106 pruebas, 0 fallos (imagen `pet_state_test.bin`, SHA-256 `39171493595A5A56FD4BE259ABD2EDAA20473E1DE1A3E6D138B0ADDDBFF9AF06`). Esa imagen no ejercita `oled.c`.
+  - **Imagen H01 (solo OLED)**: marco y dos ojos limpios, foto de Walther. Descarta pantalla y cableado dañados.
+  - **Producto con micrófono activo (400 kHz y luego 100 kHz)**: la OLED mostró ruido y ojos cortados. El log mostró `OLED write failed: ESP_ERR_INVALID_STATE`: la primera escritura falló a unos 0,3 s del arranque y las siguientes fallaron en la primera transferencia de cada intento. Una sonda `i2c_master_probe(0x3C)` tras el fallo devolvió `ESP_ERR_TIMEOUT` en cada intento (bus colgado). En ese estado hubo cortes del log y ping sin respuesta en varios arranques.
+  - **Producto con el micrófono desactivado en la configuración local de compilación** (`CONFIG_PET_MIC_*_GPIO=-1`, solo en `build/banco-producto/sdkconfig`, no versionado): 0 fallos de escritura en 10 s y en 20 s, `Heartbeat` 1–10 sin cortes, IP 192.168.1.103 a los 4 s. En una captura de 10 s con registro de cada dibujado la tarea dibujó 6 veces (el dibujo inicial y las fases del primer parpadeo); en la captura con micrófono activo, que fallaba, el registro mostraba las fases 55, 10, 55 y 100 % cada 3 s, pero esos dibujos no llegaban a la pantalla. Walther confirmó a ojo que los ojos parpadean y que la pantalla queda limpia.
+  - **Red** (con la versión de 100 kHz y el micrófono ya desactivado): 6 de 6 pings (98–507 ms), 40 de 40 en 2 minutos y puerto 443 abierto desde el PC.
+  - Imagen final cargada: `prueba_usb.bin` SHA-256 `8D22B62C731850F088DB398FB8F1CA3296666A323479AAD745CF1CFF1D6C4E27`.
+- Estado:
+  - Lógica del parpadeo: PASÓ EN SIMULADOR (Unity en placa, sin pantalla).
+  - Parpadeo en la OLED con el micrófono desactivado: PASÓ EN HARDWARE (observación a ojo; sin vídeo ni medición de la duración del cierre).
+  - Micrófono activo con esta OLED en este montaje: FALLÓ.
+  - Enlace de red PC↔placa: se logró con el micrófono desactivado; las pruebas E02–E09 siguen NO EJECUTADAS (no se repitieron).
+- Causa: sin confirmar. Los pines del I2S del micrófono (GPIO10, 11, 12) están junto a SCL (GPIO9) y los cables del banco van largos y enredados. La explicación más probable es el acoplamiento del reloj BCLK al bus, pero no se midió con osciloscopio ni se separaron los cables. No se descarta un conflicto de configuración del I2S con los pines del bus; no se leyó el código del I2S para descartarlo.
+- Evidencia: fotos de Walther (no versionadas); logs capturados en la carpeta temporal de la sesión (no versionados); `firmware/test/main/test_control.c`.
+- Defecto asociado: el firmware con el micrófono activo deja colgado el bus de la OLED en este montaje. Pendiente: reordenar o separar los cables del micrófono y repetir, o aclarar si hay un conflicto de pines.
+- Cambios de firmware: 100 kHz en lugar de 400 kHz, liberación de una SDA atascada al arrancar, reintento cada segundo si falla la escritura y registro del paso que falla. Que estos cambios por sí solos no bastaban se vio con el micrófono activo; el único cambio que lo resolvió fue desactivar el micrófono.
+- Qué no demuestra esta prueba: que el micrófono funcione ni que el I2S sea la causa única; que 100 kHz sea necesario con un cableado ordenado; la duración exacta del cierre de los ojos; nada de E02–E09 ni del emparejamiento. Corrige la hipótesis de «bloqueo del USB» de `2026-12-11-red-placa-bloqueada.md`: lo que se veía como bloqueo era el bus de la OLED.
