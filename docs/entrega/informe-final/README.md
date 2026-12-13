@@ -1,0 +1,22 @@
+# Informe final EVA_02
+
+Versión del 13-12-2026 del informe de la Evaluación 2, preparada por Maximiliano a partir del borrador del equipo (`EVA2-informe-prueba.pdf`) y de la [revisión contra la rúbrica](https://github.com/wmrDev/agentic-iot-pet/issues/19).
+
+| Archivo | Para qué |
+|---|---|
+| `EVA2-informe-final.pdf` | Documento para entregar (11 páginas) |
+| `EVA2-informe-final.docx` | Versión editable en Word, con la plantilla de INACAP |
+| `diagrama.png` | Figura 1, diagrama de bloques |
+| `diagrama.py` | Script que genera la figura (`python diagrama.py`, requiere Pillow) |
+
+## Qué cambió respecto del borrador
+
+- Portada completa (carrera y fecha). Se quitaron las notas internas de trabajo y las referencias a números de PR.
+- Diagrama de bloques en lugar de la tabla de bloques (indicador 1).
+- Tabla comparativa Wi-Fi, BLE y MQTT, con lo medido el 11-12 (indicador 5).
+- Seguridad: ISO/IEC 27400, permisos de Android y justificación del login local (indicadores 9 y 10).
+- Sección 6 al 13-12, coherente con [`EVA2-tabla-pruebas.md`](../EVA2-tabla-pruebas.md): resumen por nivel (indicador 11) y compatibilidad de los dos teléfonos (indicador 29).
+- Figura 3 con la app conectada a la placa real (Galaxy S24 Ultra, 09-12; registro en revisión en #88).
+- «Limitaciones y trabajo futuro», «Conclusión» y «Referencias» en lugar de la lista de pendientes.
+
+Cada dato del informe sale de un registro en `docs/pruebas/resultados/` o de un PR abierto, y lo que está en revisión se indica como tal.
