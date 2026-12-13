@@ -4,7 +4,7 @@ Versión del 13-12-2026 del informe de la Evaluación 2, preparada por Maximilia
 
 | Archivo | Para qué |
 |---|---|
-| `EVA2-informe-final.pdf` | Documento para entregar (11 páginas) |
+| `EVA2-informe-final.pdf` | Documento para entregar (12 páginas) |
 | `EVA2-informe-final.docx` | Versión editable en Word, con la plantilla de INACAP |
 | `diagrama.png` | Figura 1, diagrama de bloques |
 | `diagrama.py` | Script que genera la figura (`python diagrama.py`, requiere Pillow) |
@@ -13,6 +13,11 @@ Versión del 13-12-2026 del informe de la Evaluación 2, preparada por Maximilia
 
 - Portada completa (carrera y fecha). Se quitaron las notas internas de trabajo y las referencias a números de PR.
 - Diagrama de bloques en lugar de la tabla de bloques (indicador 1).
+- Tabla de equivalencias entre la pauta (Evaluación 13) y el Pet: checksum, comando firmado, rechazos 401 y 409, dupla y Hertzbench, entre otros.
+- Tabla de herramientas con su justificación (indicador 3), y una nota de que el repositorio es público, compila en CI y tiene guía de instalación (R01).
+- Ejemplos JSON de lectura y de comando, con las respuestas `pending_confirmation`, `applied` y `rejected`, más un párrafo sobre la comunicación en ambos sentidos y la confirmación de cada orden (indicadores 17, 20, 21, 23 y 24).
+- Explicación del indicador 22: qué es la réplica y por qué el envío por red quedó fuera (D19).
+- Cambio de umbral con la placa declarado como NO EJECUTADO (pasa en simulación).
 - Tabla comparativa Wi-Fi, BLE y MQTT, con lo medido el 11-12 (indicador 5).
 - Seguridad: ISO/IEC 27400, permisos de Android y justificación del login local (indicadores 9 y 10).
 - Sección 6 al 13-12, coherente con [`EVA2-tabla-pruebas.md`](../EVA2-tabla-pruebas.md): resumen por nivel (indicador 11) y compatibilidad de los dos teléfonos (indicador 29).
