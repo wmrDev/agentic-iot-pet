@@ -1,0 +1,46 @@
+# Informe final EVA_02
+
+Versión del 13-12-2026 del informe de la Evaluación 2, preparada por Maximiliano a partir del borrador del equipo (`EVA2-informe-prueba.pdf`) y de la [revisión contra la rúbrica](https://github.com/wmrDev/agentic-iot-pet/issues/19).
+
+| Archivo | Para qué |
+|---|---|
+| `EVA2-informe-final.pdf` | Documento para entregar (12 páginas) |
+| `EVA2-informe-final.docx` | Versión editable en Word, con la plantilla de INACAP |
+| `fuente/` | Script que genera el Word (`build.js`), imágenes y diagrama (ver «Cómo regenerar el informe») |
+
+## Qué cambió respecto del borrador
+
+- Portada completa (carrera y fecha). Se quitaron las notas internas de trabajo y las referencias a números de PR.
+- Diagrama de bloques en lugar de la tabla de bloques (indicador 1).
+- Tabla de equivalencias entre la pauta (Evaluación 13) y el Pet: checksum, comando firmado, rechazos 401 y 409, dupla y Hertzbench, entre otros.
+- Tabla de herramientas con su justificación (indicador 3), y una nota de que el repositorio es público, compila en CI y tiene guía de instalación (R01).
+- Ejemplos JSON de lectura y de comando, con las respuestas `pending_confirmation`, `applied` y `rejected`, más un párrafo sobre la comunicación en ambos sentidos y la confirmación de cada orden (indicadores 17, 20, 21, 23 y 24).
+- Explicación del indicador 22: qué es la réplica y por qué el envío por red quedó fuera (D19).
+- Cambio de umbral con la placa declarado como NO EJECUTADO (pasa en simulación).
+- Tabla comparativa Wi-Fi, BLE y MQTT, con lo medido el 11-12 (indicador 5).
+- Seguridad: ISO/IEC 27400, permisos de Android y justificación del login local (indicadores 9 y 10).
+- Sección 6 al 13-12, coherente con [`EVA2-tabla-pruebas.md`](../EVA2-tabla-pruebas.md): resumen por nivel (indicador 11) y compatibilidad de los dos teléfonos (indicador 29).
+- Figura 3 con la app conectada a la placa real (Galaxy S24 Ultra, 09-12; registro en revisión en #88).
+- «Limitaciones y trabajo futuro», «Conclusión» y «Referencias» en lugar de la lista de pendientes.
+
+Cada dato del informe sale de un registro en `docs/pruebas/resultados/` o de un PR abierto, y lo que está en revisión se indica como tal.
+
+## Cómo regenerar el informe
+
+La fuente está en `fuente/`. El texto, las tablas y las figuras se editan en `fuente/build.js`.
+
+```powershell
+cd docs\entrega\informe-final\fuente
+npm install
+node build.js        # escribe ..\EVA2-informe-final.docx
+```
+
+Después se abre `EVA2-informe-final.docx` en Word y se exporta a PDF con el mismo nombre (Archivo → Exportar → PDF). En Windows también puede hacerse sin abrir Word:
+
+```powershell
+$w = New-Object -ComObject Word.Application
+$d = $w.Documents.Open("$PWD\..\EVA2-informe-final.docx", $false, $true)
+$d.ExportAsFixedFormat("$PWD\..\EVA2-informe-final.pdf", 17); $d.Close(0); $w.Quit()
+```
+
+Revisar el PDF página por página antes de subirlo: tablas cortadas, figuras que no caben y numeración de tablas. `fuente/img/` tiene la plantilla de INACAP y las capturas del borrador; `fuente/integrado/`, las capturas del 09-12 con la placa (PR #88). El diagrama se genera con `python diagrama.py` (requiere Pillow).
