@@ -6,8 +6,7 @@ Versión del 13-12-2026 del informe de la Evaluación 2, preparada por Maximilia
 |---|---|
 | `EVA2-informe-final.pdf` | Documento para entregar (12 páginas) |
 | `EVA2-informe-final.docx` | Versión editable en Word, con la plantilla de INACAP |
-| `diagrama.png` | Figura 1, diagrama de bloques |
-| `diagrama.py` | Script que genera la figura (`python diagrama.py`, requiere Pillow) |
+| `fuente/` | Script que genera el Word (`build.js`), imágenes y diagrama (ver «Cómo regenerar el informe») |
 
 ## Qué cambió respecto del borrador
 
@@ -25,3 +24,23 @@ Versión del 13-12-2026 del informe de la Evaluación 2, preparada por Maximilia
 - «Limitaciones y trabajo futuro», «Conclusión» y «Referencias» en lugar de la lista de pendientes.
 
 Cada dato del informe sale de un registro en `docs/pruebas/resultados/` o de un PR abierto, y lo que está en revisión se indica como tal.
+
+## Cómo regenerar el informe
+
+La fuente está en `fuente/`. El texto, las tablas y las figuras se editan en `fuente/build.js`.
+
+```powershell
+cd docs\entrega\informe-final\fuente
+npm install
+node build.js        # escribe ..\EVA2-informe-final.docx
+```
+
+Después se abre `EVA2-informe-final.docx` en Word y se exporta a PDF con el mismo nombre (Archivo → Exportar → PDF). En Windows también puede hacerse sin abrir Word:
+
+```powershell
+$w = New-Object -ComObject Word.Application
+$d = $w.Documents.Open("$PWD\..\EVA2-informe-final.docx", $false, $true)
+$d.ExportAsFixedFormat("$PWD\..\EVA2-informe-final.pdf", 17); $d.Close(0); $w.Quit()
+```
+
+Revisar el PDF página por página antes de subirlo: tablas cortadas, figuras que no caben y numeración de tablas. `fuente/img/` tiene la plantilla de INACAP y las capturas del borrador; `fuente/integrado/`, las capturas del 09-12 con la placa (PR #88). El diagrama se genera con `python diagrama.py` (requiere Pillow).

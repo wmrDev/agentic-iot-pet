@@ -1,0 +1,7 @@
+{
+  "name": "informe-eva2",
+  "private": true,
+  "description": "Genera docs/entrega/informe-final/EVA2-informe-final.docx",
+  "scripts": { "build": "node build.js" },
+  "dependencies": { "docx": "9.16.2" }
+}
