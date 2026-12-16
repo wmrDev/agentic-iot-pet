@@ -167,7 +167,7 @@ const cover = [
     ["CARRERA: ", "Analista Programador"],
     ["ASIGNATURA: ", "Aplicaciones Móviles para IoT (TI3V42)"],
     ["PROFESOR: ", "Juan Pablo Díaz Saba"],
-    ["FECHA: ", "13 de diciembre de 2026"],
+    ["FECHA: ", "16 de diciembre de 2026"],
   ].map(([k, v]) => new Paragraph({ spacing: { after: 100 }, children: [run(k, { bold: true }), run(v)] })),
   new Paragraph({ children: [new PageBreak()] }),
 ];
@@ -185,9 +185,10 @@ const sec1 = [
   P("La pauta pide un segundo microcontrolador que monitoree y controle el primero. En este proyecto ese papel lo cumple una app Android en Kotlin (y su par para Windows), y la «comunicación serial» es Wi-Fi local con HTTPS y JSON, equivalencia aprobada por el profesor el 26-11.", { after: 160 }),
   new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { after: 40 }, children: [new ImageRun({ type: "png", data: read(path.join(__dirname, "diagrama.png")), transformation: { width: 640, height: 356 } })] }),
   caption("Figura 1.", "Diagrama de bloques del Pet y sus conexiones. En gris punteado, lo no disponible en esta entrega."),
-  P([["Estado del prototipo al 13-12", { bold: true }], ", según los registros del repositorio:"], { keepNext: true }),
+  P([["Estado del prototipo al 16-12", { bold: true }], ", según los registros del repositorio:"], { keepNext: true }),
   B("La placa con OLED, TTP223 y LED funciona sola: los gestos cambian la sesión y la sesión termina sola a los 25 min, sin red ni teléfono. La cara parpadea en reposo."),
-  B("Un Android real (INFINIX X6731, Android 14) se emparejó con la placa por QR, con la identidad verificada, y leyó su estado e historial."),
+  B("Un Android real (INFINIX X6731, Android 14) se emparejó con la placa por QR, con la identidad verificada, y leyó su estado e historial. El 16-12 cambió el umbral con confirmación física y se recuperó solo de un corte de red mientras la placa seguía la sesión."),
+  B("La placa rechaza sin efecto credenciales ajenas o revocadas, órdenes viejas, mensajes mal formados y reintentos con otro contenido: la batería de conformidad de 11 casos pasó contra la placa real el 16-12."),
   B("El INMP441 falló: no entrega datos y, activo, deja colgado el bus de la OLED en este montaje, por lo que las pruebas integradas se hicieron con el micrófono desactivado. El MAX98357A no se adquirió (sin stock). Detalle en la sección 6."),
   H2("1.1 Equivalencias con la pauta"),
   P("La pauta oficial (Evaluación 13) toma el prototipo de la EVA1 y reemplaza el segundo microcontrolador por una app Android en Kotlin que lo monitorea y lo controla de forma segura. El profesor aprobó el 26-11 que la terna presentara el Pet con estas equivalencias funcionales:", { keepNext: true }),
@@ -212,14 +213,14 @@ const sec1 = [
 
 const sec2 = [
   H1("2 Funciones que atienden el problema"),
-  tableCaption("Tabla 2.", "Funciones que atienden el problema y su evidencia al 13-12."),
+  tableCaption("Tabla 2.", "Funciones que atienden el problema y su evidencia al 16-12."),
   table([2000, 2900, 1500, 3720], ["Necesidad", "Función", "Dónde ocurre", "Evidencia"], [
     ["Saber que solo el dueño controla el Pet", "Login local, alta con toque físico y credencial por equipo", "App y placa", "Test automático y simulación; emparejamiento real del INFINIX con la placa por QR: PASÓ EN HARDWARE"],
     ["Mantener un ritmo de estudio", "Sesión con temporizador: iniciar, pausar, reanudar y terminar", "Placa (autónoma) y panel", "Gestos del TTP223 y fin de sesión a los 25 min en la placa: PASÓ EN HARDWARE"],
-    ["Notar el ruido", "Nivel relativo, umbral ajustable y reacción de la mascota", "Placa; lectura en el panel", "Simulación (incluido el cambio de umbral con toque). Micrófono físico: FALLÓ; cambio de umbral con la placa: NO EJECUTADA"],
+    ["Notar el ruido", "Nivel relativo, umbral ajustable y reacción de la mascota", "Placa; lectura en el panel", "Simulación (incluido el cambio de umbral con toque). Micrófono físico: FALLÓ; cambio de umbral con toque en la placa (INFINIX): PASÓ"],
     ["Revisar lo ocurrido", "Historial en Room y búfer en la placa con brechas visibles", "Android, Windows y placa", "Test automático (JVM y QEMU); historial leído desde la placa en el INFINIX"],
     ["Actuar sobre el aviso", "Aviso manual o vuelta al modo automático, con confirmación física", "Panel y placa", "Simulación; con la placa y el Galaxy S24 Ultra el 09-12: PASÓ EN HARDWARE (registro pendiente de revisión del equipo)"],
-    ["Seguir ante un corte", "Modo automático en la placa y reconexión de la app", "Placa y app", "Test automático y simulación; corte con la placa (E09): NO EJECUTADA"],
+    ["Seguir ante un corte", "Modo automático en la placa y reconexión de la app", "Placa y app", "Test automático y simulación; corte de red con la placa (INFINIX, menos de 5 min): PASÓ"],
     ["Entender el estado y saber qué hacer", "Interfaz con design system, textos de estado y accesibilidad", "App", "Revisión en el Galaxy S24 Ultra y galería de estados (2.1)"],
   ]),
   P("Quedan fuera de esta entrega la voz, el chat con IA, la cámara como sensor de la mascota y los avisos de agentes. La app sí usa la cámara del teléfono, solo para leer el QR del alta. Para retener y sincronizar datos (indicador 22), el destino elegido es la app de Windows: una réplica local del historial del Android, sin nube. La cola durable en el teléfono y el protocolo de envío con confirmación están implementados y probados con datos sintéticos; el envío por la red local quedó fuera de esta entrega (decisión D19), porque no había tiempo de probarlo en los dos Android.", { before: 160 }),
@@ -321,7 +322,7 @@ const sec4 = [
     '200  { "status": "applied", "code": null, "state": { ... } }        tras el toque en el TTP223',
     '409  { "status": "rejected", "code": "STALE_EPOCH", "state": null }   orden de un permiso anterior',
   ]),
-  P([["Comunicación en ambos sentidos. ", { bold: true }], "De la placa al teléfono viajan el estado, las lecturas y el historial de eventos; con la placa real, el INFINIX leyó estado e historial el 11-12. Del teléfono a la placa viajan las órdenes de expresión, estudio, umbral y aviso; con la placa real, el Galaxy S24 Ultra aplicó el aviso manual y la vuelta a automático el 09-12."], { before: 160 }),
+  P([["Comunicación en ambos sentidos. ", { bold: true }], "De la placa al teléfono viajan el estado, las lecturas y el historial de eventos; con la placa real, el INFINIX leyó estado e historial el 11-12. Del teléfono a la placa viajan las órdenes de expresión, estudio, umbral y aviso; con la placa real, el Galaxy S24 Ultra aplicó el aviso manual y la vuelta a automático el 09-12, y el INFINIX cambió el umbral el 16-12."], { before: 160 }),
   P([["Validación y confirmación de cada orden. ", { bold: true }], "La placa valida tamaño, formato, identidad del cliente, arranque, época y secuencia antes de cualquier efecto. Cada orden recibe una respuesta con su request_id: applied si se aplicó o rejected con un código estable si no. Los cambios protegidos (umbral y aviso) responden primero pending_confirmation y solo se aplican si el usuario toca el TTP223 dentro de 15 s; si no, se cancelan sin efecto."]),
 ];
 
@@ -353,23 +354,25 @@ const sec5 = [
 
 const sec6 = [
   H1("6 Pruebas y resultados"),
-  P("Cada prueba se registró con commit, equipo, procedimiento, resultado y lo que no demuestra; las mediciones de interfaz tienen sus propios registros (R01 a R13). Se distinguen cinco niveles de evidencia: banco (placa real sin la app), integrada (Android real con la placa real), física solo Android (teléfono real sin la placa), simulación o test automático (QEMU, JVM o servidor HTTPS local) y documentación. Estado al 13-12:"),
-  B([["Banco. ", { bold: true }], "Los 105 tests Unity de la lógica local pasaron en la ESP32-S3 (5 grupos, 0 fallos). Con el TTP223, el toque breve inicia la sesión, el doble toque la pausa o reanuda, mantener enciende el LED de escucha y un toque en pausa la termina; sin red ni teléfono, una sesión terminó sola a los 25 min exactos. La OLED muestra la cara con parpadeo en reposo. El reinicio con sesión activa no se pudo observar porque el USB pierde el log de arranque: NO EJECUTADA."]),
-  B([["Integrada. ", { bold: true }], "El INFINIX se emparejó con la placa por QR con la identidad verificada y leyó su estado e historial; con el micrófono desactivado, la placa respondió 40 de 40 pings en 2 minutos. Con el Galaxy S24 Ultra (09-12, registro pendiente de revisión del equipo) se aplicaron el aviso manual y el retorno a automático solo con toque físico, una solicitud sin toque no tuvo efecto y una sesión de estudio se inició con un toque y se pausó. El cambio de umbral con la placa no se ejecutó; pasa en simulación. Las fichas formales E02 a E09 con los dos teléfonos, incluido el corte de red de 5 minutos, quedan NO EJECUTADAS."]),
-  B([["Simulación y tests automáticos. ", { bold: true }], "Contrato, login, emparejamiento, órdenes con confirmación, historial y reconexión pasan en simulación. La batería de conformidad (11 casos) pasa contra el simulador."]),
+  P("Cada prueba se registró con commit, equipo, procedimiento, resultado y lo que no demuestra; las mediciones de interfaz tienen sus propios registros (R01 a R13). Se distinguen cinco niveles de evidencia: banco (placa real sin la app), integrada (Android real con la placa real), física solo Android (teléfono real sin la placa), simulación o test automático (QEMU, JVM o servidor HTTPS local) y documentación. Estado al 16-12:"),
+  B([["Banco. ", { bold: true }], "Los 105 tests Unity de la lógica local pasaron en la ESP32-S3 (5 grupos, 0 fallos). Con el TTP223, el toque breve inicia la sesión, el doble toque la pausa o reanuda, mantener enciende el LED de escucha y un toque en pausa la termina; sin red ni teléfono, una sesión terminó sola a los 25 min exactos. La OLED muestra la cara con parpadeo en reposo. El 16-12 se identificó la placa (ESP32-S3 v0.2, 4 MB de flash y 2 MB de PSRAM, imagen verificada en la flash) y arrancó estable en tres reinicios, con la cara centrada en unos 3 s. El reinicio con sesión activa no se pudo observar porque el USB pierde el log de arranque: NO EJECUTADA."]),
+  B([["Integrada. ", { bold: true }], "El INFINIX se emparejó con la placa por QR con la identidad verificada y leyó su estado e historial; con el micrófono desactivado, la placa respondió 40 de 40 pings en 2 minutos. Con el Galaxy S24 Ultra (09-12, registro pendiente de revisión del equipo) se aplicaron el aviso manual y el retorno a automático solo con toque físico, una solicitud sin toque no tuvo efecto y una sesión de estudio se inició con un toque y se pausó. El 16-12, con el INFINIX: el umbral cambió solo tras un toque nuevo dentro de 15 s; sin toque, con toque tardío o con el dedo apoyado desde antes, se canceló sin efecto, y la app no envía valores fuera de (0, 1]. Al apagar el Wi-Fi del teléfono la app marcó «Sin conexión · últimos datos disponibles» y bloqueó las órdenes; la placa siguió la sesión y la app se reconectó sola, sin duplicar eventos ni reenviar órdenes. El corte duró menos de 5 minutos, y estas pruebas se hicieron con una APK anterior al rediseño visual (la lógica de órdenes y conexión es la misma). Quedan NO EJECUTADAS las mismas fichas en el Galaxy, el corte de 5 minutos completo y la reacción del umbral a sonido real."]),
+  B([["Simulación y tests automáticos. ", { bold: true }], "Contrato, login, emparejamiento, órdenes con confirmación, historial y reconexión pasan en simulación. La batería de conformidad (11 casos) pasa contra el simulador y, el 16-12, también contra la placa real desde el PC: 401 uniforme para credencial ajena o revocada, 403, 400, 413, 415, 409 por id reutilizado, permiso vencido, reintento exacto con el mismo ACK e invalidación del permiso tras cortar la alimentación."]),
   B([["Fallos y no ejecutados. ", { bold: true }], "INMP441: FALLÓ; entrega siempre muestras en cero aunque el 09-12 se midió reloj en SCK (1,56 V), causa sin determinar, y activo cuelga el bus I²C de la OLED. MAX98357A: NO EJECUTADA, no se pudo comprar por falta de stock. Consumo: NO EJECUTADA; la metodología con el multímetro DT-830B está lista, pero faltó un adaptador USB con VBUS accesible para medir en serie sin cortar cables."]),
-  B([["Defectos observados. ", { bold: true }], "El historial muestra «Confirmación física» también cuando la confirmación vence sin toque; un toque de más de 300 ms se ignora al confirmar; sin micrófono, la placa informa «0 %» en vez de «Sin lectura»."]),
+  B([["Defectos observados. ", { bold: true }], "El historial muestra «Confirmación física» también cuando la confirmación vence sin toque; al vencer, la app dice «No se pudo confirmar el resultado» en vez de «se canceló»; un contacto de entre 300 y 800 ms no se reconoce como gesto y se descarta sin aviso (probable causa de dos toques no registrados durante el corte); sin micrófono, la placa informa «0 %» en vez de «Sin lectura»."]),
   tableCaption("Tabla 8.", "Resumen de pruebas por nivel de evidencia."),
   table([5320, 2400, 2400], ["Prueba", "Nivel", "Resultado"], [
     ["Tests Unity de lógica local (105)", "Banco", "PASÓ"],
     ["Gestos del TTP223 y fin de sesión a los 25 min sin red", "Banco", "PASÓ"],
     ["OLED con cara y parpadeo (micrófono desactivado)", "Banco", "PASÓ"],
+    ["Identificación de la placa y tres reinicios (E12)", "Banco", "PASÓ"],
     ["Reinicio con sesión activa", "Banco", "NO EJECUTADA"],
     ["Emparejamiento por QR con identidad verificada (INFINIX)", "Integrada", "PASÓ"],
     ["Lectura de estado e historial desde Android", "Integrada", "PASÓ"],
     ["Aviso manual y automático con toque (Galaxy)", "Integrada", "PASÓ (pendiente de revisión)"],
-    ["Cambio de umbral con toque", "Integrada", "NO EJECUTADA (PASÓ en simulación)"],
-    ["Corte de red de 5 min y reconexión (E09)", "Integrada", "NO EJECUTADA"],
+    ["Cambio de umbral con toque y cancelaciones (E04, E05, INFINIX)", "Integrada", "PASÓ"],
+    ["Corte de red y reconexión (E09, INFINIX)", "Integrada", "PASÓ con corte menor de 5 min"],
+    ["Batería de conformidad contra la placa (11 casos, desde el PC)", "Banco con PC", "PASÓ"],
     ["Batería de conformidad: rechazos sin efecto y reintento exacto (11 casos)", "Simulación", "PASÓ"],
     ["Login PBKDF2 y bloqueo tras 5 fallos", "Test automático", "PASÓ"],
     ["Historial en Room y búfer de la placa", "Test automático y QEMU", "PASÓ"],
@@ -380,7 +383,7 @@ const sec6 = [
   ], { fills: (r, i) => i === 2 ? (r[2].startsWith("FALLÓ") ? "FDE2E2" : r[2].startsWith("NO") ? "F2F2F2" : "E6F4EA") : undefined }),
   tableCaption("Tabla 9.", "Compatibilidad de versiones y arquitecturas."),
   table([2800, 2000, 1100, 1300, 2920], ["Teléfono", "Android", "API", "ABI", "Qué se probó"], [
-    ["INFINIX X6731 (ZERO 30 5G)", "14", "34", "arm64-v8a", "Instalación, emparejamiento y lectura con la placa"],
+    ["INFINIX X6731 (ZERO 30 5G)", "14", "34", "arm64-v8a", "Instalación, emparejamiento, lectura, umbral y corte de red con la placa"],
     ["Galaxy S24 Ultra (SM-S928B)", "16 el 26-11; actualizado a 17 desde el 11-12", "No registrada", "arm64-v8a", "Instalación, acceso, interfaz y aviso con la placa"],
   ]),
   P("La Figura 3 muestra la app del Galaxy S24 Ultra conectada a la placa real el 09-12. El nivel «0 %» no es una medición, porque el micrófono no funcionaba.", { before: 160, keepNext: true }),
@@ -400,13 +403,13 @@ const sec7 = [
 
 const sec8 = [
   H1("8 Limitaciones y trabajo futuro"),
-  P("El prototipo no pudo medir ruido real: el INMP441 falló y, activo, interfiere con la OLED. Tampoco emitió sonido, porque no hubo amplificador. Las fichas integradas E02 a E09 completas y la medición de consumo quedaron sin ejecutar, y la réplica hacia Windows no envía por red (D19). En seguridad, la partición de la placa no está cifrada ante acceso físico y no hay gesto de restablecimiento. En la interfaz faltan la prueba con TalkBack y las capturas del panel con datos reales de la placa en el INFINIX, y siguen abiertos problemas menores de UX, como el chip de estado que aparece dos veces en Conexión."),
-  P("Como trabajo futuro quedan reemplazar el módulo de micrófono y separar su cableado del bus de la OLED, calibrar la ventana del toque, distinguir en el historial una confirmación aplicada de una vencida, medir el consumo con un instrumento con registro y ejecutar las fichas E02 a E09 en los dos teléfonos."),
+  P("El prototipo no pudo medir ruido real: el INMP441 falló y, activo, interfiere con la OLED. Tampoco emitió sonido, porque no hubo amplificador. Las fichas integradas en el Galaxy, el corte de red de 5 minutos completo y la medición de consumo quedaron sin ejecutar, y la réplica hacia Windows no envía por red (D19). En seguridad, la partición de la placa no está cifrada ante acceso físico y no hay gesto de restablecimiento. En la interfaz faltan la prueba con TalkBack y las capturas del panel rediseñado con datos reales de la placa (las del 16-12 son de la APK anterior), y siguen abiertos problemas menores de UX, como el chip de estado que aparece dos veces en Conexión."),
+  P("Como trabajo futuro quedan reemplazar el módulo de micrófono y separar su cableado del bus de la OLED, calibrar la ventana del toque, distinguir en el historial una confirmación aplicada de una vencida, medir el consumo con un instrumento con registro y repetir las fichas integradas en los dos teléfonos con la APK de entrega."),
 ];
 
 const sec9 = [
   H1("9 Conclusión"),
-  P("El Pet cumple su función principal de forma autónoma en la placa real: lleva la sesión de estudio con gestos físicos, sin red ni teléfono, y un Android real se empareja con identidad verificada y la consulta por HTTPS. Las protecciones del enlace y de las órdenes están implementadas y probadas en simulación con los mismos casos que se aplicarán a la placa, y los cambios protegidos se confirmaron con el toque físico en la placa real. Las limitaciones (micrófono, amplificador, consumo y fichas integradas) están declaradas con su causa, sin presentar como probado lo que no se ejecutó."),
+  P("El Pet cumple su función principal de forma autónoma en la placa real: lleva la sesión de estudio con gestos físicos, sin red ni teléfono, y un Android real se empareja con identidad verificada y la consulta por HTTPS. Las protecciones del enlace y de las órdenes están implementadas, probadas en simulación y confirmadas contra la placa real con la misma batería de 11 casos, y los cambios protegidos se confirmaron con el toque físico en la placa real. Las limitaciones (micrófono, amplificador, consumo y fichas integradas) están declaradas con su causa, sin presentar como probado lo que no se ejecutó."),
 ];
 
 const refs = [

@@ -1,10 +1,10 @@
 # Informe final EVA_02
 
-Versión del 13-12-2026 del informe de la Evaluación 2, preparada por Maximiliano a partir del borrador del equipo (`EVA2-informe-prueba.pdf`) y de la [revisión contra la rúbrica](https://github.com/wmrDev/agentic-iot-pet/issues/19).
+Versión del 16-12-2026 (actualizada por Walther con las pruebas de ese día; la del 13-12 la preparó Maximiliano) del informe de la Evaluación 2, preparada por Maximiliano a partir del borrador del equipo (`EVA2-informe-prueba.pdf`) y de la [revisión contra la rúbrica](https://github.com/wmrDev/agentic-iot-pet/issues/19).
 
 | Archivo | Para qué |
 |---|---|
-| `EVA2-informe-final.pdf` | Documento para entregar (12 páginas) |
+| `EVA2-informe-final.pdf` | Documento para entregar (13 páginas) |
 | `EVA2-informe-final.docx` | Versión editable en Word, con la plantilla de INACAP |
 | `fuente/` | Script que genera el Word (`build.js`), imágenes y diagrama (ver «Cómo regenerar el informe») |
 
@@ -44,3 +44,7 @@ $d.ExportAsFixedFormat("$PWD\..\EVA2-informe-final.pdf", 17); $d.Close(0); $w.Qu
 ```
 
 Revisar el PDF página por página antes de subirlo: tablas cortadas, figuras que no caben y numeración de tablas. `fuente/img/` tiene la plantilla de INACAP y las capturas del borrador; `fuente/integrado/`, las capturas del 09-12 con la placa (PR #88). El diagrama se genera con `python diagrama.py` (requiere Pillow).
+
+## Cambios del 16-12
+
+Se agregaron las pruebas con la placa de ese día, cada una con su registro en `docs/pruebas/resultados/2026-12-16-*`: E12 (identificación y tres reinicios), la batería de conformidad de 11 casos contra la placa desde el PC (E08 y tramo de E07), E04/E05 (umbral con toque y cancelaciones, INFINIX) y E09 (corte de red y reconexión, INFINIX, con un corte de menos de 5 min). Las pruebas con el INFINIX usaron una APK anterior al rediseño visual; el informe lo declara. Fecha de portada, Tablas 2, 8 y 9, sección 6, limitaciones y conclusión quedaron al día.
