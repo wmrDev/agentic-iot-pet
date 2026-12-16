@@ -423,6 +423,50 @@ const refs = [
   ].map((t) => B(t, 0, AlignmentType.LEFT)),
 ];
 
+const PROFESOR = process.env.EDICION === "profesor";
+
+// Solo en la versión para el profesor: consulta abierta sobre micrófono y sonido.
+const anexo = [
+  H1("Anexo A. Consulta: opciones para el micrófono y el sonido"),
+  P("Le pedimos orientación para completar las dos funciones que no pudimos probar: la medición del ruido y el sonido. Todavía no compramos nada nuevo. Las opciones de A.3 son propuestas del equipo, y no verificamos su disponibilidad ni su precio."),
+  H2("A.1 Hardware actual"),
+  tableCaption("Tabla A1.", "Placa, módulos y conexiones verificadas al 16-12."),
+  table([2600, 7520], ["Elemento", "Especificación"], [
+    ["Microcontrolador", "ESP32-S3 SuperMini, chip ESP32-S3 FH4R2 (QFN56), revisión v0.2, dos núcleos. Flash de 4 MB y PSRAM de 2 MB cuádruple, ambas integradas. Wi-Fi de 2,4 GHz y USB-Serial/JTAG nativo. Firmware con ESP-IDF 5.5.6"],
+    ["Alimentación", "5 V por el USB-C desde el PC; todos los módulos se alimentan desde los 3,3 V de la placa. Los GPIO trabajan a 3,3 V y no toleran 5 V"],
+    ["Pines reservados", "GPIO19 y 20 (USB) y GPIO26 a 32 (flash y PSRAM internas). Se evitan los pines de arranque 0, 3, 45 y 46"],
+    ["OLED", "1,3 pulgadas, 128×64, controlador SH1106 por I²C en 0x3C, a 100 o 400 kHz. SDA en GPIO8 y SCL en GPIO9"],
+    ["TTP223 y LED", "TTP223 en GPIO4, activo alto. LED en GPIO5 con una resistencia de 330 Ω"],
+    ["Micrófono INMP441", "Módulo MEMS I²S de 6 pines, en protoboard con cables macho-hembra. SCK en GPIO10, WS en GPIO11 y SD en GPIO12 (también se probó en GPIO13); L/R a GND. El firmware usa I2S0 como maestro, formato Philips, slots de 32 bits, canal izquierdo y 16 kHz, con ventanas de 100 ms. Calcula un nivel relativo de 0 a 1, sin guardar ni enviar audio"],
+    ["Salida de sonido prevista", "Amplificador MAX98357A (I²S1, 16 bits, 16 kHz) con un parlante de 3 W y 4 Ω. Los sonidos son PCM guardados en la flash (unos 130 KB). El parlante está, pero el amplificador no: los pines siguen sin asignar"],
+    ["Instrumentos", "Multímetro DT-830B. No tenemos osciloscopio ni analizador lógico"],
+  ]),
+  H2("A.2 Qué observamos"),
+  B([["Micrófono, 28-11. ", { bold: true }], "Todas las muestras llegaron en cero y SCK medía 0 V."]),
+  B([["Micrófono, 09-12. ", { bold: true }], "Se retiró la soldadura que tocaba el aro del módulo. Con la prueba corriendo se midió VDD en 3,30 V, SCK en 1,56 V y WS en 1,64 V, lo que indica que el reloj llega, y SD tenía continuidad con el GPIO. Aun así, las muestras siguieron en cero con SD en GPIO12 y en GPIO13. Ese día el módulo recibió por error la alimentación invertida, pero ya fallaba antes. La causa no está determinada; el módulo es el principal sospechoso y no tenemos otro para comparar."]),
+  B([["Interferencia con la OLED. ", { bold: true }], "Con el I²S del micrófono activo, el bus I²C de la OLED (SCL en GPIO9, junto a GPIO10) se cuelga y la pantalla muestra ruido. Con el micrófono desactivado, todo funciona. Lo más probable es un acoplamiento entre los cables largos de la protoboard, pero no pudimos medirlo."]),
+  B([["Sonido. ", { bold: true }], "No conseguimos el MAX98357A por falta de stock, así que no hubo ninguna prueba de sonido."]),
+  H2("A.3 Opciones que evaluamos"),
+  tableCaption("Tabla A2.", "Opciones para medir el ruido."),
+  table([2500, 2600, 2510, 2510], ["Opción", "Qué cambia", "A favor", "En contra"], [
+    ["1. Otro INMP441, con los pines del I²S lejos de GPIO8–9 y cables cortos", "Solo el cableado y la configuración de pines", "El código ya está hecho y probado en QEMU", "Si el módulo no era la causa, el fallo se repite"],
+    ["2. Micrófono MEMS con salida PDM", "La lectura pasa al modo PDM del ESP32-S3, con 2 pines (reloj y datos)", "Menos cables; el chip lo soporta por hardware", "Hay que cambiar la lectura en el firmware; disponibilidad local por confirmar"],
+    ["3. Electret con preamplificador analógico (por ejemplo, MAX9814 o MAX4466) conectado al ADC", "La lectura pasa al ADC", "Se puede verificar con el multímetro (unos 1,6 V en reposo) y no necesita reloj; mantiene el nivel relativo de 0 a 1", "Más ruido y necesita calibración; hay que escribir la lectura nueva"],
+  ]),
+  tableCaption("Tabla A3.", "Opciones para el sonido."),
+  table([2500, 2600, 2510, 2510], ["Opción", "Qué cambia", "A favor", "En contra"], [
+    ["1. MAX98357A cuando haya stock (diseño actual)", "Nada en el software", "Ya está implementado, con los sonidos en la flash", "Depende del stock"],
+    ["2. Otro amplificador clase D con entrada I²S", "Pines y, quizás, el formato de las muestras", "El cambio de código es mínimo", "Hay que confirmar que el módulo sea compatible"],
+    ["3. Amplificador analógico (por ejemplo, PAM8403 a 5 V) alimentado con PWM filtrado", "Salida de audio por PWM (LEDC) con un filtro RC", "Usa el parlante de 3 W y 4 Ω que ya tenemos", "Menor calidad y ruido del PWM; hay que escribir la salida nueva"],
+    ["4. Zumbador pasivo con PWM", "Tonos simples por PWM", "Lo más sencillo de montar", "No reproduce los sonidos PCM; el diseño aprobado lo excluye, así que solo lo usaríamos con su aprobación"],
+  ]),
+  H2("A.4 Preguntas"),
+  B("¿Recomienda alguna de estas opciones para el micrófono, u otro módulo que se consiga en el país?"),
+  B("Para el sonido, ¿acepta un amplificador distinto del MAX98357A, o un zumbador como alternativa temporal?"),
+  B("Para esta evaluación, ¿podemos declarar el micrófono y el sonido como una limitación acordada, con su aprobación por escrito, y completarlos en la siguiente entrega?"),
+  B("¿Tiene alguna sugerencia para diagnosticar el INMP441 sin osciloscopio, o podemos usar uno del laboratorio?"),
+];
+
 const doc = new Document({
   creator: "Equipo Pet IoT",
   title: "Informe de la Evaluación 2 · Pet agéntico IoT",
@@ -441,11 +485,11 @@ const doc = new Document({
     properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 2650, bottom: 1300, left: MARGIN_X, right: MARGIN_X, header: 0, footer: 300 } } },
     headers: { default: new Header({ children: [new Paragraph({ children: [banner] })] }) },
     footers: { default: new Footer({ children: [new Paragraph({ children: [bar] })] }) },
-    children: [...cover, ...intro, ...sec1, ...sec2, ...sec3, ...sec4, ...sec5, ...sec6, ...sec7, ...sec8, ...sec9, ...refs],
+    children: [...cover, ...intro, ...sec1, ...sec2, ...sec3, ...sec4, ...sec5, ...sec6, ...sec7, ...sec8, ...sec9, ...refs, ...(PROFESOR ? anexo : [])],
   }],
 });
 
 Packer.toBuffer(doc).then((buf) => {
-  fs.writeFileSync(path.join(__dirname, "..", "EVA2-informe-final.docx"), buf);
+  fs.writeFileSync(path.join(__dirname, "..", PROFESOR ? "EVA2-informe-profesor.docx" : "EVA2-informe-final.docx"), buf);
   console.log("ok");
 });

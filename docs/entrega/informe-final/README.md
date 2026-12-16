@@ -48,3 +48,7 @@ Revisar el PDF página por página antes de subirlo: tablas cortadas, figuras qu
 ## Cambios del 16-12
 
 Se agregaron las pruebas con la placa de ese día, cada una con su registro en `docs/pruebas/resultados/2026-12-16-*`: E12 (identificación y tres reinicios), la batería de conformidad de 11 casos contra la placa desde el PC (E08 y tramo de E07), E04/E05 (umbral con toque y cancelaciones, INFINIX) y E09 (corte de red y reconexión, INFINIX, con un corte de menos de 5 min). Las pruebas con el INFINIX usaron una APK anterior al rediseño visual; el informe lo declara. Fecha de portada, Tablas 2, 8 y 9, sección 6, limitaciones y conclusión quedaron al día.
+
+## Versión para el profesor
+
+`EVA2-informe-profesor.pdf` y `.docx` son el mismo informe con el «Anexo A. Consulta: opciones para el micrófono y el sonido» (15 páginas): especificaciones del hardware actual, qué se observó, opciones evaluadas y preguntas. Se generan con `EDICION=profesor node build.js` (en PowerShell: `$env:EDICION="profesor"; node build.js`) y se exportan a PDF igual que el informe.
