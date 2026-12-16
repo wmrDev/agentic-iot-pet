@@ -3,7 +3,7 @@
 - ID de prueba / tarea: E04 · Ajuste de umbral y E05 · Confirmación física ([fichas](../eva02/FICHAS.md)) · #6, #8, R02 #19.
 - Fecha, hora y responsable: 16-12-2026, 19:49–19:53 (UTC−3), Walther (Claude capturó el log serie y redactó).
 - Revisor: pendiente (integrante distinto de Walther).
-- Commit o revisión exacta: firmware de [E12 del 16-12](2026-12-16-E12-banco-placa.md) (`2f08adc-dirty`, SHA-256 `8d22b62c…6c4e27`). APK: la instalada en el INFINIX el 11-12 ([registro](2026-12-11-emparejamiento-infinix.md)); su hash no se volvió a calcular en esta sesión.
+- Commit o revisión exacta: firmware de [E12 del 16-12](2026-12-16-E12-banco-placa.md) (`2f08adc-dirty`, SHA-256 `8d22b62c…6c4e27`). APK anterior al rediseño (#90, `30812c5`): sus pantallas todavía muestran «Umbral y avisos» y «Estado de la mascota», textos que #90 retiró. No es la APK de `main`; su hash no se calculó.
 - Entorno: físico, integrado Android↔placa.
 - Hardware, sistema operativo y versiones: INFINIX X6731 (Android 14), ESP32-S3 SuperMini en 192.168.1.103, mismo router. Sin INMP441 ni MAX98357A.
 - Condiciones iniciales, red, alimentación y permisos: placa alimentada por USB desde el PC y arrancada a las 19:43 (corte de [E08](2026-12-16-E08-conformidad-placa.md)), así que el historial de la app muestra minutos desde ese arranque. INFINIX emparejado el 11-12 con sesión iniciada. Log serie capturado por USB durante toda la prueba.
